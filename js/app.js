@@ -943,6 +943,7 @@ function viewCalendar(root, id, q) {
   // 公式の NMD・GSD イベントと重なる月相の期間は、●NMD/🌕GSD の札を出さない(回数つきの公式の表記だけにする)
   const moonKindOf = e => /ニュームーンデー/.test(e.title) ? 'new' : /グッドスリープデー/.test(e.title) ? 'full' : null;
   const officialMoon = Events.list().filter(e => e.from && e.to && moonKindOf(e));
+  const dropDay = DropCount.date(today); // 今日、直近30の窓から抜けた日(赤枠)
   const hasOfficial = sp => officialMoon.some(e => moonKindOf(e) === sp.phase && e.from <= sp.to && e.to >= sp.from);
   // 表示する範囲:過去は「今日の約90日前の月」と「記録のある最初の月」の古いほうまで(上の「さらに前の月を表示」でもっと前へ)。
   // 未来は狙いの設定とイベントに合わせて(最低3か月先)
@@ -985,9 +986,8 @@ function viewCalendar(root, id, q) {
         const aim = aimOf(day);
         const evs = evByDate[day] || [];
         const mn = Moon.markOf(day);
-        cells += `<button type="button" class="day ${day === today ? 'today' : ''} ${day === (calCursor || today) ? 'cursor' : ''} ${aim ? 'aim k-' + aim : ''}" data-d="${day}"
-          aria-label="${fmtDateLong(day)}${rs.length ? ' ' + rs.map(r => TYPE_LABEL[r.type]).join('・') : ' 記録なし'}${aim ? ' 狙い' + TARGET_LABEL[aim] : ''}${evs.length ? ' イベント ' + esc(evs.map(e => Events.displayTitle(e.title)).join('、')) : ''}${mn ? ` ${mn.mark}(${MOON_NAME[mn.phase]}${mn.exact ? 'の日' : 'の前後'})` : ''}">
-          ${mn ? `<span class="moon ${mn.phase} ${mn.exact ? 'exact' : ''}" aria-hidden="true">${MOON_ICON[mn.phase]}</span>` : ''}
+        cells += `<button type="button" class="day ${day === today ? 'today' : ''} ${day === (calCursor || today) ? 'cursor' : ''} ${day === dropDay ? 'drop' : ''} ${aim ? 'aim k-' + aim : ''}" data-d="${day}"
+          aria-label="${fmtDateLong(day)}${rs.length ? ' ' + rs.map(r => TYPE_LABEL[r.type]).join('・') : ' 記録なし'}${aim ? ' 狙い' + TARGET_LABEL[aim] : ''}${day === dropDay ? ' 今日、直近30の窓から抜けた日' : ''}${evs.length ? ' イベント ' + esc(evs.map(e => Events.displayTitle(e.title)).join('、')) : ''}${mn ? ` ${mn.mark}(${MOON_NAME[mn.phase]}${mn.exact ? 'の日' : 'の前後'})` : ''}">
           <span class="dline"><span class="d">${Number(day.slice(8))}</span>${aim ? `<span class="aimk" aria-hidden="true">${AIM_CH[aim]}狙</span>` : ''}</span>
           ${rs.map(r => `<span class="tl ${r.type ? 't-' + r.type : 't-empty'}">${SHORT[r.type]}</span>${r.excluded ? '<span class="exm">集計外</span>' : ''}`).join('')}
         </button>`;
@@ -1011,7 +1011,7 @@ function viewCalendar(root, id, q) {
         const yami = Events.isYami(e), md = Events.isMoonDay(e);
         const name = Events.displayTitle(e.title).replace(/^【[^】]*】\s*/, '').replace(/[「」]/g, '');
         bars.push(`<button type="button" class="bar ev-bar ${yami ? 'free' : ''} ${md ? 'moon-ev' : ''}" data-s="${col(a)}" data-e="${col(b)}"${md ? ` data-fixed="1" data-short="${/グッドスリープデー/.test(e.title) ? 'GSD' : 'NMD'}"` : ''}
-          data-full="${esc(Events.displayTitle(e.title))}${yami ? `(${YAMI}:${YAMI_NOTE}イベント)` : ''}" data-period="${esc(Events.periodLabel(e))}">${yami ? `<b>${YAMI}</b>` : ''}${esc(name)}</button>`);
+          data-full="${esc(Events.displayTitle(e.title))}${yami ? `(${YAMI}:${YAMI_NOTE}イベント)` : ''}" data-period="${esc(Events.periodLabel(e))}">${yami ? `<b>${YAMI}</b>` : ''}${md ? moonIconOf(e) : ''}${esc(name)}</button>`);
       }
       // GSD/NMD:その日の列の真上だけに短い札(日付の範囲は書かない)。列の位置は動かさない。
       // 期間の日が1日でも入る週すべてに出す。公式のイベントがあれば出さない(回数つきの公式の帯が代わりに出る)
@@ -1033,8 +1033,8 @@ function viewCalendar(root, id, q) {
   const range = (a, b) => { const out = []; for (let ym = a; ym <= b; ym = addMonths(ym, 1)) out.push(ym); return out; };
 
   root.innerHTML = `
-    <p class="small muted">色と文字=表示タイプ(なし/うと/すや/ぐっ) · 色の帯=狙う週(札を押すと週間スケジュール) · 狙○=日ごとの狙い · 紫の線=イベント · 🌕/●=満月・新月の前後</p>
-    <p class="small muted">GSD=満月の前後(満月の日と前後1日の計3日)、NMD=新月の前後(新月の日と前後1日の計3日)。${YAMI}=${YAMI_NOTE}イベント</p>
+    <p class="small muted">色と文字=表示タイプ(なし/うと/すや/ぐっ) · 色の帯=狙う週(札を押すと週間スケジュール) · 狙○=日ごとの狙い · 紫の線=イベント · 赤枠=今日、直近30の窓から抜けた日(数え方はメニューで変えられます)</p>
+    <p class="small muted">🌕GSD=満月の前後(満月の日と前後1日の計3日)、●NMD=新月の前後(新月の日と前後1日の計3日)。${YAMI}=${YAMI_NOTE}イベント</p>
     <div id="calTop" class="small muted cal-more"></div>
     <div id="calList">${range(from, lastMonth).map(monthHtml).join('')}</div>
     <p class="small muted" style="text-align:center">${Number(lastMonth.slice(0, 4))}年${Number(lastMonth.slice(5))}月まで表示しています</p>
@@ -1562,7 +1562,7 @@ function openScheduleModal(initialWs, onChanged) {
       const name = Events.displayTitle(e.title).replace(/^【[^】]*】\s*/, '').replace(/[「」]/g, '');
       const detail = [Events.displayTitle(e.title), Events.periodLabel(e), yami ? `${YAMI}(${YAMI_NOTE})` : '', e.boostTypes.length ? `${e.boostTypes.map(k => TYPE_LABEL[k]).join('・')}が有利` : ''].filter(Boolean).join('\n');
       (md ? moonBars : evBars).push(`<button type="button" class="bar ev-bar ${yami ? 'free' : ''} ${md ? 'moon-ev' : ''}" style="grid-column:${colOf(a)}/${colOf(b) + 1}"${md ? ` data-short="${/グッドスリープデー/.test(e.title) ? 'GSD' : 'NMD'}"` : ''}
-        data-ev-detail="${esc(detail)}">${yami ? `<b>${YAMI}</b>` : ''}${esc(name)}</button>`);
+        data-ev-detail="${esc(detail)}">${yami ? `<b>${YAMI}</b>` : ''}${md ? moonIconOf(e) : ''}${esc(name)}</button>`);
     }
     const bars = [...moonBars, ...evBars];
 
@@ -2001,14 +2001,54 @@ function viewMenu(root) {
     <a href="#events"><span>イベント<small>公式イベントの確認・手で追加・修正</small></span>›</a>
     <a href="#data"><span>データ管理<small>書き出し・読み込み・設定・全削除</small></span>›</a>
     <a href="#about"><span>このアプリについて<small>非公式の明記・データの扱い</small></span>›</a>
+  </section>
+  <section class="card stack" id="dropSet">
+    <h2>窓から抜けた日の数え方</h2>
+    <p class="small muted">カレンダーで、今日30回(30日)の窓から抜けた日を赤枠で囲みます。囲む位置だけが変わり、予報の計算には使いません。</p>
+    <label class="check"><input type="radio" name="dropMode" value="count">回数で数える(記録の31回目)</label>
+    <label class="check"><input type="radio" name="dropMode" value="days">日数で数える(31日目)</label>
+    <label class="check" id="dropDoubleRow"><input type="checkbox" name="dropDouble">1日に2回リサーチした日は、その分を足す</label>
+    <p class="small muted" id="dropNote"></p>
+    <p class="small" id="dropPreview"></p>
   </section>`;
+  const sec = $('#dropSet', root);
+  const sync = () => {
+    const v = DropCount.get(), today = todayYmd(), dd = DropCount.date(today);
+    $$('input[name="dropMode"]', sec).forEach(i => { i.checked = i.value === v.mode; });
+    const dbl = $('input[name="dropDouble"]', sec); dbl.checked = v.addDouble; dbl.disabled = v.mode !== 'days';
+    $('#dropDoubleRow', sec).classList.toggle('muted', v.mode !== 'days');
+    $('#dropNote', sec).textContent = v.mode === 'count'
+      ? '記録が抜けた日があると、日付がずれます(毎日記録していれば、31日目と同じです)。'
+      : v.addDouble ? '1日に記録が2件ある日は2日ぶんとして数えます。' : '記録がない日も1日として数えます。';
+    $('#dropPreview', sec).textContent = dd ? `今日抜けた日:${Calc.fmtMd(dd)}` : '今日抜けた日:まだありません(記録がたまっていません)';
+  };
+  sec.addEventListener('change', () => {
+    const mode = ($('input[name="dropMode"]:checked', sec) || {}).value || 'count';
+    DropCount.set({ mode, addDouble: $('input[name="dropDouble"]', sec).checked });
+    sync();
+  });
+  sync();
 }
+
+// ================= 窓から抜けた日(カレンダーの赤枠)の数え方 =================
+// 表示だけの設定。保存データ(Store)とは別のキーに置き、予報の計算には使わない
+const DROP_KEY = 'sleep-type-tool-drop-count';
+const DropCount = {
+  get() {
+    try { const v = JSON.parse(localStorage.getItem(DROP_KEY) || 'null'); if (v && typeof v === 'object') return { mode: v.mode === 'days' ? 'days' : 'count', addDouble: !!v.addDouble }; } catch (e) { /* 読めなければ初期値 */ }
+    return { mode: 'count', addDouble: false };
+  },
+  set(v) { try { localStorage.setItem(DROP_KEY, JSON.stringify({ mode: v.mode === 'days' ? 'days' : 'count', addDouble: !!v.addDouble })); } catch (e) { /* 保存できなくても表示は続ける */ } },
+  date(today) { return Calc.droppedDate(today, this.get()); }
+};
 
 // ================= 満月(GSD)・新月(NMD)の印 =================
 // 満月・新月の日とその前後1日に付ける利用者の印。色だけに頼らず、🌕(満月)/●(新月)と文字で示す
 // 絵文字は端末で形と大きさが変わるので、.emo で行の高さを変えない大きさにそろえる
 const MOON_ICON = { full: '<span class="emo">🌕</span>', new: '●' };
 const MOON_NAME = { full: '満月', new: '新月' };
+// 公式の GSD/NMD の帯の頭に付けるマーク(題が回数つき「第45回GSD」なら 🌕第45回GSD)
+const moonIconOf = e => /ニュームーンデー/.test(e.title) ? MOON_ICON.new : MOON_ICON.full;
 
 // ================= 公式イベント =================
 // イベントの一覧(タイトル・期間・公式記事へのリンクだけ。公式の本文・画像は出さない)

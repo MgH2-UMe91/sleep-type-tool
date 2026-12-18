@@ -383,6 +383,25 @@ const Calc = (() => {
     return ((hmToMin(w) - hmToMin(b)) % 1440 + 1440) % 1440;
   }
 
-  return { stats, averageAt, recentRecords, tendencyAt, suspicious, estimateType, planFor, upcomingTargets,
+  // カレンダーの赤枠用:今日、直近30(回/日)の窓から抜けた記録の日付。表示だけに使い、予報の計算には使わない。
+  // opt.mode 'count' = 記録の31回目(今日までの記録を新しい順に数える)/ 'days' = 31日目(今日を1日目と数える)
+  // opt.addDouble(days のとき) = 1日に2件以上ある日は、その件数ぶんを日数に足す。窓にまだ満たなければ null
+  function droppedDate(today, opt = {}) {
+    const N = RANGE_N + 1;
+    const rs = Store.records().filter(r => r.date <= today);
+    if (!rs.length) return null;
+    if (opt.mode !== 'days') return rs.length >= N ? rs[rs.length - N].date : null; // 古い順に並んでいる前提(windowAt と同じ)
+    const per = {};
+    for (const r of rs) per[r.date] = (per[r.date] || 0) + 1;
+    const first = rs[0].date;
+    let cum = 0;
+    for (let d = today; d >= first; d = addDays(d, -1)) {
+      cum += opt.addDouble ? Math.max(1, per[d] || 0) : 1;
+      if (cum >= N) return d;
+    }
+    return null;
+  }
+
+  return { stats, averageAt, droppedDate, recentRecords, tendencyAt, suspicious, estimateType, planFor, upcomingTargets,
     windowAt, projectAverage, abandonImpact, likelyTonight, nextWeekForecast, missingDays, spanMin, fmtMd };
 })();

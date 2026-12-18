@@ -35,6 +35,7 @@
   --inc-focus-bg: #f0f6ff; --inc-focus-ink: #2f6fd0;
   --inc-friend-bg: #fff2f8; --inc-friend-ink: #c93f86;
   --inc-heal-bg: #f5fae8; --inc-heal-ink: #5f8a1a;
+  --drop: #d62f2f;
   --radius: 12px;
   --f-body: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
   --f-num: ui-monospace, "SF Mono", "Consolas", monospace;
@@ -44,7 +45,7 @@
   :root:not([data-theme="light"]) {
     --bg: #11131c; --surface: #1a1d2a; --surface-2: #232737; --ink: #e5e7f1; --muted: #9ca2ba; --line: #2d3245;
     --accent: #a2aef2; --accent-ink: #11131c; --accent-soft: #252b49; --auto-bg: #1c3427; --auto-ink: #8fe0b2;
-    --warn: #f2a86c; --warn-soft: #3a2a1d; --err: #ff8a80; --err-soft: #3b1f1e; --ok: #74d39d;
+    --drop: #ff6b6b; --warn: #f2a86c; --warn-soft: #3a2a1d; --err: #ff8a80; --err-soft: #3b1f1e; --ok: #74d39d;
     --wc-lbl-bg: #23283d; --wc-lbl-ink: #a2aef2; --wc-cell-bg: #222638;
     --wc-s15-bg: #1e1c12; --wc-s15-ink: #d9bf55;
     --wc-s2-bg: #252113; --wc-s2-ink: #e3c960;
@@ -64,7 +65,7 @@
 :root[data-theme="dark"] {
   --bg: #11131c; --surface: #1a1d2a; --surface-2: #232737; --ink: #e5e7f1; --muted: #9ca2ba; --line: #2d3245;
   --accent: #a2aef2; --accent-ink: #11131c; --accent-soft: #252b49; --auto-bg: #1c3427; --auto-ink: #8fe0b2;
-  --warn: #f2a86c; --warn-soft: #3a2a1d; --err: #ff8a80; --err-soft: #3b1f1e; --ok: #74d39d;
+  --drop: #ff6b6b; --warn: #f2a86c; --warn-soft: #3a2a1d; --err: #ff8a80; --err-soft: #3b1f1e; --ok: #74d39d;
   --wc-lbl-bg: #23283d; --wc-lbl-ink: #a2aef2; --wc-cell-bg: #222638;
   --wc-s15-bg: #1e1c12; --wc-s15-ink: #d9bf55;
   --wc-s2-bg: #252113; --wc-s2-ink: #e3c960;
@@ -553,10 +554,6 @@ dialog.wc-modal::backdrop { background: rgba(0, 0, 0, .55); }
 .moon-tag { display: inline-block; font-size: .68rem; font-weight: 700; padding: 0 6px; border-radius: 4px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); white-space: nowrap; }
 .moon-tag.full { border-color: #c9a227; }
 .moon-tag.new { border-color: #6b7280; }
-.cal-days button.day .moon { position: absolute; top: 2px; left: 4px; font-size: .62rem; line-height: 1.2; color: var(--muted); }
-.cal-days button.day .moon.full { color: #b8901a; font-size: .66rem; }
-.cal-days button.day .moon.full:not(.exact) { opacity: .6; } /* 前後の日は薄く、満月の当日はそのまま */
-.cal-days button.day .moon.exact { color: var(--ink); font-weight: 700; } /* 満月・新月の当日は濃く */
 .cal-days button.day .d { margin-top: 6px; }
 /* マスの下の紫の線(イベント)とタイプの札が重ならないよう、下に余白をとる(分割睡眠で2件あっても欠けない) */
 .cal-days button.day { padding-bottom: calc(8px + var(--bh, 0px)); }
@@ -619,6 +616,10 @@ body.has-fab main { padding-bottom: 88px; }
 
 /* カーソル(カレンダーで最後に押した日)と、日の狙い選択ボタン */
 .cal-days button.day.cursor { outline: 3px solid var(--accent); outline-offset: -3px; background: var(--accent-soft); }
+/* 今日、窓から抜けた日:赤い枠。カーソル(紫の太い線)と重なっても見分けられるよう、紫の線を一段内側に寄せる */
+.cal-days button.day.drop { box-shadow: inset 0 0 0 2.5px var(--drop); }
+.cal-days button.day.drop.aim { box-shadow: inset 0 0 0 2.5px var(--drop), inset 0 3px 0 var(--k); }
+.cal-days button.day.drop.cursor { outline-offset: -6px; }
 .cal-days button.day.cursor.aim { background: color-mix(in srgb, var(--k) 16%, var(--accent-soft)); }
 .aim-types { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .aim-t { appearance: none; font: inherit; font-weight: 700; font-size: .85rem; min-height: 44px; padding: 0 2px; border-radius: 99px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; white-space: nowrap; }
