@@ -1306,13 +1306,10 @@ function recentCustomIncenses() {
   return out;
 }
 
-// 指定日の自動倍率(events.json のイベント倍率 + 未来週GSDの満月計算)。複数重複時は公式仕様どおり最大値
+// 指定日の自動倍率(events.json の公式イベント倍率)。複数重複時は公式仕様どおり最大値
 function autoMult(kind, day) {
   if (kind === 'shards') return Events.multOn(day, 'shardMults');
-  let best = Events.multOn(day, 'expMults');
-  const mn = Moon.markOf(day);
-  if (mn && mn.phase === 'full') best = Math.max(best, mn.exact ? 3 : 2);
-  return best;
+  return Events.multOn(day, 'expMults'); // 公式記事から取った events.json の倍率だけを使う(満月の計算では足さない)
 }
 // 手動上書きがあればそれを優先し、なければイベント自動倍率を返す
 function effectiveMult(kind, day) {
@@ -1379,7 +1376,9 @@ function openScheduleModal(initialWs, onChanged) {
         const b = e.target.closest('[data-pick-aim]'); if (!b) return;
         const val = b.dataset.pickAim;
         try {
-          Store.setDayTarget(day, val || null);
+          // 日の設定が週と同じなら項目は消す。週に狙いがない日の「狙わない」も項目は作らない
+          const store = !val || val === weekAim || (val === 'none' && !weekAim) ? null : val;
+          Store.setDayTarget(day, store);
           markChanged();
           toast(val ? `${fmtDate(day)}を${AIM_TYPE_NAME[val]}にしました` : `${fmtDate(day)}を週の設定に戻しました`);
           closeDlg();
@@ -1626,7 +1625,7 @@ function openScheduleModal(initialWs, onChanged) {
     for (let slot = 0; slot < INCENSE_SLOTS; slot++) {
       const cells = days.map(day => {
         const val = (wp.incenses && wp.incenses[day] && wp.incenses[day][slot]) || '';
-        return `<button type="button" class="wc-cell wc-inc ${val ? 'filled' : ''} ${incenseKind(val) ? 'inc-' + incenseKind(val) : ''}" data-wc-inc="${day}" data-slot="${slot}" aria-label="${fmtDate(day)} お香${slot + 1}:${val || 'なし'}">
+        return `<button type="button" class="wc-cell wc-inc ${val ? 'filled' : ''} ${incenseKind(val) ? 'inc-' + incenseKind(val) : ''}" data-wc-inc="${day}" data-slot="${slot}" aria-label="${fmtDate(day)} お香${slot + 1}:${esc(val ? incenseLabel(val) : 'なし')}">
           <span class="wc-inc-txt">${val ? esc(incenseLabel(val)) : '—'}</span>
           <span class="wc-chev" aria-hidden="true"></span>
         </button>`;

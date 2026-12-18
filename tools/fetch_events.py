@@ -224,7 +224,8 @@ def parse_bonuses(text, start_iso, end_iso):
             continue
         if not current_days or not ln.startswith('・'):
             continue
-        if 'リサーチ' in ln and 'ゆめのかけら' in ln and not re.search(r'使用量|メインスキル|消費', ln):
+        # 「とくいなもの:食材のポケモン」「メインスキル◯◯を持つポケモン」のように条件つきの倍率は、全日の倍率ではないので自動では入れない(×1 のまま。手動で設定する)
+        if 'リサーチ' in ln and 'ゆめのかけら' in ln and not re.search(r'使用量|メインスキル|消費|とくいなもの|を持つ', ln):
             v = parse_mult_num(ln)
             if v:
                 for d in current_days:
@@ -333,7 +334,9 @@ def main():
         'checkedIds': checked,
         'events': sorted(events.values(), key=lambda e: (e['start'] or e['postedAt'], e['id']), reverse=True),
     }
-    out.write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    # Windows でも LF のまま書く(write_text だと CRLF になる)
+    with open(out, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
     print(f'書き出し: {out}(イベント {len(result["events"])} 件)')
 
 
