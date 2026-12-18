@@ -106,9 +106,9 @@ const FULL_NAME = `${APP_NAME} for ${FOR_GAME}`;
 // 公式イベントの typeFree(どのタイプのポケモンも出る)の呼び名。内部のデータ名は typeFree のまま
 const YAMI = '【闇鍋】';
 const YAMI_NOTE = 'どのタイプのポケモンも出る';
-const TITLES = { home: APP_NAME, bedding: '今夜の寝具', input: '入力', bulk: '入力', calendar: 'カレンダー', targets: '狙い設定', stats: '統計', data: 'データ管理', about: 'このアプリについて', menu: 'メニュー', events: 'イベント' };
+const TITLES = { home: APP_NAME, bedding: '今夜の寝具', input: '入力', bulk: '入力', calendar: 'カレンダー', schedule: '週間スケジュール', targets: '週間スケジュール', stats: '統計', data: 'データ管理', about: 'このアプリについて', menu: 'メニュー', events: 'イベント' };
 // 入力画面(input・bulk)は下のタブに無い(＋ボタンから入る)ので、どのタブも選択表示にしない
-const TAB_OF = { targets: 'menu', data: 'menu', about: 'menu', events: 'menu' };
+const TAB_OF = { schedule: 'calendar', targets: 'calendar', data: 'menu', about: 'menu', events: 'menu' };
 let cleanup = null;
 
 function route() {
@@ -116,7 +116,6 @@ function route() {
   const [name, id] = path.split('/');
   const q = Object.fromEntries(new URLSearchParams(qs || ''));
   const view = VIEWS[name] ? name : 'home';
-  if (weekSheetDone) weekSheetDone();
   if (cleanup) { cleanup(); cleanup = null; }
   $('#pageTitle').textContent = TITLES[view];
   $('.topbar .byline').hidden = view !== 'home'; // 「for ポケモンスリープ」はアプリ名の横にだけ
@@ -471,7 +470,7 @@ function viewHome(root) {
     </div>
     <p class="small">${esc(plan.reason)}</p>
     ${plan.more ? `<p class="small muted">${esc(plan.more)}</p>` : ''}
-    ${plan.kind === 'unset' ? '<a class="btn" href="#targets">狙う週を決める</a>' : '<p class="small"><a href="#targets">狙う週を決める・変える</a></p>'}
+    ${plan.kind === 'unset' ? '<a class="btn" href="#schedule">週間スケジュールを決める</a>' : '<p class="small"><a href="#schedule">週間スケジュールを見る・変える</a></p>'}
   </section>
   <div id="bdReview"></div>
   ${missing.length ? `<section class="card"><h2>未入力の日</h2><p class="small muted">直近14日で記録がない日</p>
@@ -887,155 +886,23 @@ const calState = { y: null, from: null }; // 離れたときのスクロール�
 const ymOf = s => s.slice(0, 7);
 const addMonths = (ym, n) => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`; };
 
-// 週の計画のシート。カレンダーの札と狙い設定の両方から開く。入力は変更のたびに保存する(保存ボタンはない)。
-// 画面に左右されないよう body に置き、閉じたら消す。onClose(ws) は内容が変わったときだけ呼ぶ
-let weekSheetDone = null; // 開いているシートを、保存して片づける(画面を移るとき用)
-function openWeekPlan(ws, onClose) {
-  const plan = Store.weekPlan(ws) || { field: '', notes: {} };
-  const wt = Store.get().weekTargets.find(t => t.weekStart === ws && KINDS.includes(t.target));
-  const days = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(ws, i));
-  const dlg = document.createElement('dialog');
-  dlg.className = 'sheet'; dlg.id = 'weekSheet';
-  dlg.innerHTML = `<div class="stack">
-      <h2>${Calc.fmtMd(ws)}週${wt ? ` ${TYPE_LABEL[wt.target]}を狙う週` : ''}</h2>
-      <label class="f">フィールド<select data-wp="field"><option value="">未定</option>
-        ${plan.field && !fieldOf(plan.field) ? `<option value="${esc(plan.field)}" selected>一覧にないフィールド</option>` : ''}
-        ${FIELDS.map(f => `<option value="${esc(f.id)}" ${f.id === plan.field ? 'selected' : ''}>${f.emoji}${esc(f.name)}</option>`).join('')}</select></label>
-      ${days.map(day => `<label class="dayrow"><span>${fmtDate(day)}</span><input type="text" data-wp-day="${day}" maxlength="${WEEK_NOTE_MAX}" autocomplete="off" enterkeyhint="done" placeholder="おこう・予定など" value="${esc(plan.notes[day] || '')}"></label>`).join('')}
-    </div>
-    <button type="button" class="btn ghost block" data-wp-close>閉じる</button>`;
-  let timer = null, dirty = false, changed = false;
-  const save = () => {
-    clearTimeout(timer);
-    if (!dirty) return;
-    dirty = false; changed = true;
-    const notes = Object.fromEntries(days.map(day => [day, $(`[data-wp-day="${day}"]`, dlg).value]));
-    try { Store.updateWeekPlan(ws, { field: $('[data-wp="field"]', dlg).value, notes }); }
-    catch (e) { toast('保存できませんでした'); }
-  };
-  dlg.addEventListener('input', () => { dirty = true; clearTimeout(timer); timer = setTimeout(save, 400); });
-  dlg.addEventListener('change', () => { dirty = true; save(); });
-  // キーボードが出たら、シートをその上まで持ち上げて、入力中の欄が隠れないようにする
-  const vv = window.visualViewport;
-  const fit = () => {
-    const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
-    dlg.style.marginBottom = kb ? `${kb}px` : '';
-    dlg.style.maxHeight = kb ? `${Math.round(vv.height) - 8}px` : '';
-    const a = document.activeElement;
-    if (kb && a && dlg.contains(a)) a.scrollIntoView({ block: 'center' });
-  };
-  if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); dlg.addEventListener('focusin', fit); }
-  const finish = notify => {
-    if (!dlg.isConnected) return;
-    save();
-    if (vv) { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); }
-    dlg.remove();
-    weekSheetDone = null;
-    if (changed && notify && onClose) onClose(ws);
-  };
-  weekSheetDone = () => finish(false);
-  dlg.addEventListener('close', () => finish(true)); // Esc キーで閉じたときも
-  dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('[data-wp-close]')) dlg.close(); });
-  document.body.append(dlg);
-  showDialog(dlg, $('h2', dlg));
-  dlg.scrollTop = 0;
-}
-
-// ---------- ＋ボタンと「狙う期間」シート ----------
+// ---------- ＋ボタンの選択肢と狙いヘルパー ----------
 const AIM_TYPES = ['uto', 'suya', 'gus', 'none'];
 const AIM_TYPE_NAME = { uto: 'うとうと', suya: 'すやすや', gus: 'ぐっすり', none: '狙わない' };
+const AIM_CH = { uto: 'う', suya: 'す', gus: 'ぐ' };
 let calCursor = null; // カレンダーで最後に押した日(まだなら今日)
 // 日の狙い。日ごとの設定を優先し、なければ週の設定。「狙わない(none)」や未設定は null
 const aimOf = day => { const t = Store.targetOf(day); return t && KINDS.includes(t.target) ? t.target : null; };
-const aimTypeButtons = sel => AIM_TYPES.map(t => `<button type="button" class="aim-t t-${t}" data-aim="${t}" aria-pressed="${sel === t}">${AIM_TYPE_NAME[t]}</button>`).join('');
-
-// 7日の列の1マス(週タブ・日付タブ共通)。v = その日のタイプ('' = 狙わない/未設定は「―」)。pick を渡すと押せるマスになる
-const AIM_CH = { uto: 'う', suya: 'す', gus: 'ぐ' };
-function aimDayCell(day, v, isCur, pick) {
-  const inner = `<span class="small">${WD[parseYmd(day).getDay()]}</span><b>${Number(day.slice(8))}</b><span class="aw-k ${AIM_CH[v] ? 't-' + v : ''}">${AIM_CH[v] || '―'}</span>`;
-  return pick ? `<button type="button" class="aw-d ${isCur ? 'cur' : ''}" data-pick="${day}" aria-label="${fmtDate(day)}" aria-pressed="${isCur}">${inner}</button>`
-    : `<span class="aw-d ${isCur ? 'cur' : ''}">${inner}</span>`;
-}
-// 狙う期間のシート。1つの画面で、週ぜんぶ(期間の文字を押す)か、1日(日のマスを押す)を選んで狙いを直す。
-// cursor = カレンダーで選んでいる日(どの週を出すかだけに使う)。保存したら onSaved()
-function openAimSheet(cursor, onSaved) {
-  const st = { ws: mondayOf(cursor), sel: 'week' };   // sel: 'week' か、選んでいる日(YYYY-MM-DD)
-  // 週ごとの編集中の内容(未保存でも、週を行き来しても覚えておく)。wt = 週の狙い('' = なし)、dv = 日ごとの狙い(日付 → タイプ)
-  const edits = {};
-  const editOf = ws => {
-    if (!edits[ws]) {
-      const d = Store.get(), w = d.weekTargets.find(t => t.weekStart === ws), dv = {};
-      for (let i = 0; i < 7; i++) { const day = addDays(ws, i), t = d.dayTargets.find(x => x.date === day); if (t) dv[day] = t.target; }
-      edits[ws] = { wt: w ? w.target : '', dv, dirty: false };
-    }
-    return edits[ws];
-  };
-  const dayVal = (ws, day) => { const e = editOf(ws); return e.dv[day] !== undefined ? e.dv[day] : e.wt; };
-  const dlg = document.createElement('dialog');
-  dlg.className = 'sheet'; dlg.id = 'aimSheet';
-  const draw = () => {
-    const week = st.sel === 'week', e = editOf(st.ws);
-    const strip = [0, 1, 2, 3, 4, 5, 6].map(i => { const day = addDays(st.ws, i); return aimDayCell(day, dayVal(st.ws, day), st.sel === day, true); }).join('');
-    dlg.innerHTML = `<h2>狙う期間</h2>
-      <div class="aim-range"><button type="button" class="btn ghost aim-mv" data-wk="-1" aria-label="前の週">‹</button>
-        <button type="button" class="aim-span ${week ? 'cur' : ''}" data-week aria-pressed="${week}">${fmtDate(st.ws)}〜${fmtDate(addDays(st.ws, 6))}</button>
-        <button type="button" class="btn ghost aim-mv" data-wk="1" aria-label="次の週">›</button></div>
-      <div class="aim-week">${strip}</div>
-      <div class="aim-lbl"><span class="small muted">${week ? '狙う睡眠タイプ' : 'この日に狙う睡眠タイプ'}</span>${week ? '' : '<button type="button" class="aim-reset" data-act="reset">週の狙いに戻す</button>'}</div>
-      <div class="aim-types">${aimTypeButtons(week ? e.wt : dayVal(st.ws, st.sel))}</div>
-      <div class="sheet-foot"><button type="button" class="btn ghost" data-act="cancel">やめる</button><button type="button" class="btn" data-act="save">保存する</button></div>`;
-  };
-  const done = msg => { dlg.close(); if (msg) toast(msg); onSaved(); };
-  dlg.addEventListener('click', e => {
-    if (e.target === dlg) { dlg.close(); return; }
-    const mv = e.target.closest('[data-wk]'), pick = e.target.closest('[data-pick]'), aim = e.target.closest('[data-aim]'), act = e.target.closest('[data-act]');
-    if (mv) { st.ws = addDays(st.ws, 7 * Number(mv.dataset.wk)); st.sel = 'week'; draw(); }
-    else if (e.target.closest('[data-week]')) { st.sel = 'week'; draw(); }
-    else if (pick) { st.sel = pick.dataset.pick; draw(); }
-    else if (aim) {
-      const ed = editOf(st.ws); ed.dirty = true;
-      if (st.sel === 'week') { ed.wt = aim.dataset.aim; ed.dv = {}; }   // 週に決めると、この週の日ごとの分も上書きする
-      else ed.dv[st.sel] = aim.dataset.aim;
-      draw();
-    } else if (act) {
-      const k = act.dataset.act;
-      if (k === 'cancel') { dlg.close(); return; }
-      if (k === 'reset') { const ed = editOf(st.ws); delete ed.dv[st.sel]; ed.dirty = true; draw(); return; }   // 今の日だけ。保存でまとめて反映
-      const weeks = Object.keys(edits).filter(ws => edits[ws].dirty);
-      if (!weeks.length) { toast('狙う睡眠タイプを選んでください'); return; }
-      try {
-        for (const ws of weeks) {
-          const ed = edits[ws], have = Store.get().dayTargets;
-          // 「狙わない」は項目を作らない(週は消す。日は、週に狙いがあってそれを外すときだけ none を入れる)
-          const wt = ed.wt === 'none' ? '' : ed.wt;
-          if (ed.wt) Store.setWeekTarget(ws, wt || null);
-          for (let i = 0; i < 7; i++) {
-            const day = addDays(ws, i), v = ed.dv[day];
-            if (v !== undefined && v !== wt && !(v === 'none' && !wt)) Store.setDayTarget(day, v);   // 週の狙いと違う日だけ
-            else if (have.some(t => t.date === day)) Store.setDayTarget(day, null);
-          }
-        }
-        done('保存しました');
-      } catch (err) { toast('保存できませんでした'); }
-    }
-  });
-  dlg.addEventListener('close', () => dlg.remove());
-  draw();
-  document.body.append(dlg);
-  showDialog(dlg, $('h2', dlg));
-}
 
 // ＋ボタンの選択肢
-function openAddChoice(cursor, onSaved) {
+function openAddChoice(cursor) {
+  const ws = mondayOf(cursor);
   const dlg = document.createElement('dialog');
   dlg.className = 'sheet'; dlg.id = 'addChoice';
-  dlg.innerHTML = `<h2>追加</h2><button type="button" class="btn block" data-add="aim">狙う期間</button><a class="btn ghost block" href="#input" data-add="rec">睡眠の記録</a>
+  dlg.innerHTML = `<h2>追加</h2><a class="btn block" href="#schedule?w=${ws}" data-add="schedule">週間スケジュール</a><a class="btn ghost block" href="#input" data-add="rec">睡眠の記録</a>
     <button type="button" class="btn ghost block" data-add="x">やめる</button>`;
   dlg.addEventListener('click', e => {
-    if (e.target === dlg) { dlg.close(); return; }
-    const b = e.target.closest('[data-add]'); if (!b) return;
-    dlg.close();
-    if (b.dataset.add === 'aim') openAimSheet(cursor, onSaved);
+    if (e.target === dlg || e.target.closest('[data-add]')) dlg.close();
   });
   dlg.addEventListener('close', () => dlg.remove());
   document.body.append(dlg);
@@ -1069,22 +936,25 @@ function viewCalendar(root, id, q) {
     .concat(d.dayTargets.filter(t => KINDS.includes(t.target)).map(t => t.date))
     .concat(Events.list().filter(e => e.to && e.to >= today).map(e => e.to));
   let firstMonth = [ymOf(addDays(today, -CAL_PAST_DAYS)), recs.length ? ymOf(recs[0].date) : thisMonth, ...targetDates.map(ymOf)].sort()[0];
-  const lastMonth = [addMonths(thisMonth, 3), ...targetDates.map(t => addMonths(ymOf(t), 1))].sort().pop();
+  let lastMonth = [addMonths(thisMonth, 3), ...targetDates.map(t => addMonths(ymOf(t), 1))].sort().pop();
   const want = q.d && isYmd(q.d) ? q.d : null;
-  const restoring = want && calState.y !== null;
-  if (!want) calCursor = null;   // 日を指定せず開き直したときは、カーソルも今日に戻す(画面に見えない週で＋が開かないように)
+  const focusWeek = q.w && isYmd(q.w) ? q.w : null;
+  const anchor = want || focusWeek || today;
+  const restoring = (want || focusWeek) && calState.y !== null;
+  if (!want && !focusWeek) calCursor = null;   // 日を指定せず開き直したときは、カーソルも今日に戻す(画面に見えない週で＋が開かないように)
+  if (focusWeek && ymOf(focusWeek) > lastMonth) lastMonth = ymOf(focusWeek);
   // 最初に描く範囲(古い月はスクロールで近づいたら追加する)
   // 見たい月の3か月前から。戻ってきたときは、離れたときに描いていた一番古い月から。記録のある最初の月より前には行かない
-  let from = addMonths(ymOf(want || today), -3);
+  let from = addMonths(ymOf(anchor), -3);
   if (restoring && calState.from && calState.from < from) from = calState.from;
   if (restoring && calState.from && calState.from < firstMonth) firstMonth = calState.from; // 前に「さらに前」で広げた分を保つ
   if (from < firstMonth) from = firstMonth;
 
-  // 週の列(月曜の左):週の計画のフィールドの絵文字だけを出し、押すと週の計画が開く。
+  // 週の列(月曜の左):週の計画のフィールドの絵文字だけを出し、押すと週間スケジュールが開く。
   // その週の7日の狙いがすべて同じタイプなら、列をそのタイプの色で塗る(1日でも違う日・狙いのない日があれば塗らない)
   const planField = ws => { const p = Store.weekPlan(ws); return p ? fieldOf(p.field) : null; };
   const weekAim = ws => { const a = aimOf(ws); return a && [1, 2, 3, 4, 5, 6].every(i => aimOf(addDays(ws, i)) === a) ? a : null; };
-  const sideLabel = ws => { const f = planField(ws), a = weekAim(ws); return `${Calc.fmtMd(ws)}週${f ? ` ${f.name}` : ''}${a ? ` ${TYPE_LABEL[a]}を狙う週` : ''}。週の計画を開く`; };
+  const sideLabel = ws => { const f = planField(ws), a = weekAim(ws); return `${Calc.fmtMd(ws)}週${f ? ` ${f.name}` : ''}${a ? ` ${TYPE_LABEL[a]}を狙う週` : ''}。週間スケジュールを開く`; };
 
   function monthHtml(ym) {
     const [y, m] = ym.split('-').map(Number);
@@ -1149,7 +1019,7 @@ function viewCalendar(root, id, q) {
   const range = (a, b) => { const out = []; for (let ym = a; ym <= b; ym = addMonths(ym, 1)) out.push(ym); return out; };
 
   root.innerHTML = `
-    <p class="small muted">色と文字=表示タイプ(なし/うと/すや/ぐっ) · 色の帯=狙う週(札を押すと週の計画) · 狙○=日ごとの狙い · 紫の線=イベント · 🌕/●=満月・新月の前後</p>
+    <p class="small muted">色と文字=表示タイプ(なし/うと/すや/ぐっ) · 色の帯=狙う週(札を押すと週間スケジュール) · 狙○=日ごとの狙い · 紫の線=イベント · 🌕/●=満月・新月の前後</p>
     <p class="small muted">GSD=満月の前後(満月の日と前後1日の計3日)、NMD=新月の前後(新月の日と前後1日の計3日)。${YAMI}=${YAMI_NOTE}イベント</p>
     <div id="calTop" class="small muted cal-more"></div>
     <div id="calList">${range(from, lastMonth).map(monthHtml).join('')}</div>
@@ -1288,41 +1158,16 @@ function viewCalendar(root, id, q) {
     body.innerHTML = calDetailHtml(day, rs);
     for (const el of $$('details.rec-about', body)) el.open = opened.includes(el.dataset.rec);
   });
-  // 週の計画を閉じたら週の列の絵文字を付け直す(月をまたぐ週は列が2つある)
-  const refreshTags = ws => {
-    const f = planField(ws);
-    for (const el of $$(`button.wk-side[data-ws="${ws}"]`, list)) {
-      el.textContent = f ? f.emoji : '';
-      el.setAttribute('aria-label', sideLabel(ws));
-    }
-  };
-  // 狙いを保存したあと、マスの色・印と週の列を付け直す
-  const refreshAims = () => {
-    for (const cell of $$('button.day', list)) {
-      const day = cell.dataset.d, aim = aimOf(day);
-      cell.classList.remove('aim', 'k-uto', 'k-suya', 'k-gus');
-      if (aim) cell.classList.add('aim', 'k-' + aim);
-      const dl = $('.dline', cell), mk = $('.aimk', cell);
-      if (mk) mk.remove();
-      if (aim) dl.insertAdjacentHTML('beforeend', `<span class="aimk" aria-hidden="true">${AIM_CH[aim]}狙</span>`);
-    }
-    for (const el of $$('button.wk-side', list)) {
-      const ws = el.dataset.ws, wa = weekAim(ws);
-      el.classList.remove('k-uto', 'k-suya', 'k-gus');
-      if (wa) el.classList.add('k-' + wa);
-      el.setAttribute('aria-label', sideLabel(ws));
-    }
-  };
   const setCursor = day => {
     calCursor = day;
     for (const c of $$('button.day.cursor', list)) c.classList.remove('cursor');
     const el = $(`button.day[data-d="${day}"]`, list); if (el) el.classList.add('cursor');
   };
-  const onFab = e => { e.preventDefault(); openAddChoice(calCursor || today, refreshAims); };
+  const onFab = e => { e.preventDefault(); openAddChoice(calCursor || today); };
   $('#fab').addEventListener('click', onFab);
   list.addEventListener('click', e => {
     const side = e.target.closest('button.wk-side');
-    if (side) { openWeekPlan(side.dataset.ws, refreshTags); return; }
+    if (side) { location.hash = `#schedule?w=${side.dataset.ws}`; return; }
     const bar = e.target.closest('button.bar');
     if (bar) { ask(`${bar.dataset.full}\n${bar.dataset.period}`, { ok: '閉じる', cancel: null }); return; }
     const b = e.target.closest('button.day'); if (b) { if (b.dataset.d === (calCursor || today)) openDay(b.dataset.d); else setCursor(b.dataset.d); }   // カーソルのある日をもう一度押したときだけ詳細を開く
@@ -1331,8 +1176,8 @@ function viewCalendar(root, id, q) {
 
   // 位置合わせは route() のスクロールリセットの後に行う
   setTimeout(() => {
-    if (restoring) window.scrollTo(0, calState.y);
-    else scrollToDay(want || today);
+    if (restoring && !focusWeek) window.scrollTo(0, calState.y);
+    else scrollToDay(anchor);
     if (want) { setCursor(want); openDay(want); }
     watching = true; onScroll(); // 位置を合わせてから、上端に近づいたら古い月を追加する監視を始める
   }, 0);
@@ -1402,7 +1247,7 @@ function calDetailHtml(d, rs) {
   </div>`;
 }
 
-// ================= 狙い設定 =================
+// ================= 週間スケジュール =================
 // 週の期間ラベル(例: 12月21日(月)〜27日(日) / 月をまたぐときは 11月30日(月)〜12月6日(日))
 function fmtWeekRange(ws, refYear) {
   const s = parseYmd(ws), e = parseYmd(addDays(ws, 6));
@@ -1430,13 +1275,13 @@ function recentCustomIncenses() {
 }
 
 const WC_CAL_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg>';
-let targetsWeek = null; // 狙い設定で開いている週(Events.load後の再描画でも位置を保つ)
+let scheduleWeek = null; // 週間スケジュールで開いている週(Events.load後の再描画でも位置を保つ)
 
-function viewTargets(root) {
+function viewSchedule(root, id, q = {}) {
   const today = tonightYmd();
   const thisWeek = mondayOf(today);
   const thisYear = parseYmd(today).getFullYear();
-  let curWeek = targetsWeek || thisWeek;
+  let curWeek = (q && q.w && isYmd(q.w)) ? mondayOf(q.w) : (scheduleWeek || thisWeek);
   let activeDlg = null;
 
   function openSheet(id, html, bind) {
@@ -1571,7 +1416,7 @@ function viewTargets(root) {
   }
 
   function render() {
-    targetsWeek = curWeek;
+    scheduleWeek = curWeek;
     const ws = curWeek;
     const we = addDays(ws, 6);
     const days = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(ws, i));
@@ -1682,10 +1527,11 @@ function viewTargets(root) {
     }
 
     root.innerHTML = `
-    <section class="card wc-card" aria-label="週ごとの狙い">
+    <section class="card wc-card" aria-label="週間スケジュール">
       <div class="wc-head">
         <span class="wc-icon">${WC_CAL_SVG}</span>
-        <h2>週ごとの狙い</h2>
+        <h2>週間スケジュール</h2>
+        <a class="wc-back" href="#calendar?w=${ws}">‹ カレンダー</a>
       </div>
       <div class="wc-navrow">
         <button type="button" class="wc-nav" data-wk="-1" aria-label="先週へ">‹ 先週</button>
@@ -1713,7 +1559,7 @@ function viewTargets(root) {
     </section>
     ${windowCard(today)}
     <details class="card fold">
-      <summary><h2 class="small-h">狙い設定の考え方(推定)</h2></summary>
+      <summary><h2 class="small-h">狙いの考え方(推定)</h2></summary>
       <div class="stack" style="margin-top:6px">
         <p class="small">タイプを出したい週にだけ、狙うタイプを付けてください。狙わない週は「狙わない」のままで大丈夫です。その週には、次の狙いに向けて意識するタイプを自動で表示します。</p>
         <p class="small muted">考え方(推定):タイプは、その夜の割合が直近30回の中で目立って多いものになる。狙う週の前は狙うタイプを少なめにして平均を下げておくと、狙う週に出やすい。週は月曜始まり。</p>
@@ -2019,7 +1865,7 @@ function viewAbout(root) {
     <ol class="small" style="margin:0;padding-left:1.2em">
       <li>はじめに、過去分のスクショを<a href="#input">入力画面</a>でまとめて選んで入れると、初日から平均が出ます。</li>
       <li>毎朝、スクショを<a href="#input">入力画面</a>で読み取って保存します(1枚でも同じ画面)。手入力もできます。</li>
-      <li><a href="#targets">狙い設定</a>で週ごとの狙いを決めると、ホームに今夜の過ごし方が出ます。</li>
+      <li>カレンダーの<a href="#schedule">週間スケジュール</a>で週ごとの狙いを決めると、ホームに今夜の過ごし方が出ます。</li>
     </ol>
   </section>
   <section class="card">
@@ -2040,7 +1886,6 @@ function viewAbout(root) {
 
 function viewMenu(root) {
   root.innerHTML = `<section class="card list menu">
-    <a href="#targets"><span>狙い設定<small>週ごと・日ごとの狙い</small></span>›</a>
     <a href="#stats"><span>統計<small>平均・重み付き平均・標準偏差</small></span>›</a>
     <a href="#events"><span>イベント<small>公式イベントの確認・手で追加・修正</small></span>›</a>
     <a href="#data"><span>データ管理<small>書き出し・読み込み・設定・全削除</small></span>›</a>
@@ -2053,8 +1898,6 @@ function viewMenu(root) {
 // 絵文字は端末で形と大きさが変わるので、.emo で行の高さを変えない大きさにそろえる
 const MOON_ICON = { full: '<span class="emo">🌕</span>', new: '●' };
 const MOON_NAME = { full: '満月', new: '新月' };
-const moonSpanLabel = sp => `${MOON_ICON[sp.phase]}${sp.mark} ${Calc.fmtMd(sp.from)}〜${Calc.fmtMd(sp.to)}`;
-const moonTags = (from, to) => Moon.spansBetween(from, to).map(sp => `<span class="moon-tag ${sp.phase}">${moonSpanLabel(sp)}</span>`).join('');
 
 // ================= 公式イベント =================
 // イベントの一覧(タイトル・期間・公式記事へのリンクだけ。公式の本文・画像は出さない)
@@ -2111,7 +1954,7 @@ function viewEvents(root) {
       </div></div>`).join('');
     root.innerHTML = `
     <section class="card">
-      <p class="small">公式のお知らせから集めたイベントを、カレンダー・狙い設定・ホームに出します。表示するのはタイトル・期間・公式のお知らせへのリンクだけです。</p>
+      <p class="small">公式のお知らせから集めたイベントを、カレンダー・週間スケジュール・ホームに出します。表示するのはタイトル・期間・公式のお知らせへのリンクだけです。</p>
       <p class="small muted">足りないイベントは手で追加でき、公式のイベントも手で修正・非表示にできます(この端末だけ。手で入れた内容が優先)。日付の切り替わりは午前4時です。</p>
     </section>
     ${formHtml(cur)}
@@ -2158,7 +2001,7 @@ function viewEvents(root) {
   return () => root.removeEventListener('click', onClick);
 }
 
-const VIEWS = { home: viewHome, bedding: viewBedding, input: viewInput, bulk: viewInput, calendar: viewCalendar, targets: viewTargets, stats: viewStats, data: viewData, about: viewAbout, menu: viewMenu, events: viewEvents };
+const VIEWS = { home: viewHome, bedding: viewBedding, input: viewInput, bulk: viewInput, calendar: viewCalendar, schedule: viewSchedule, targets: viewSchedule, stats: viewStats, data: viewData, about: viewAbout, menu: viewMenu, events: viewEvents };
 
 Store.load();
 applyTheme();
@@ -2192,4 +2035,4 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   const v = (document.querySelector('script[src*="app.js"]').getAttribute('src').match(/v=([\w-]+)/) || [])[1] || 'dev';
   navigator.serviceWorker.register('sw.js?v=' + v, { scope: './', updateViaCache: 'none' }).catch(() => { /* 使えない環境では普通に動く */ });
 }
-Events.load().then(changed => { if (changed && /^#(home|targets|events)?($|\?)/.test(location.hash || '#home')) route(); });
+Events.load().then(changed => { if (changed && /^#(home|schedule|targets|events)?($|\?)/.test(location.hash || '#home')) route(); });
