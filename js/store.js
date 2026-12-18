@@ -30,9 +30,9 @@ const FIELDS = [
 ];
 const fieldOf = id => FIELDS.find(f => f.id === id) || null;
 const WEEK_NOTE_MAX = 100; // 週の計画の、夜ごとのメモの文字数
-const SHARD_MULTS = [1, 1.5, 2, 2.5, 3]; // ゆめのかけらの倍率(1は既定値のため保存時は省く)
-const EXP_MULTS = [1, 1.5, 2, 3, 4]; // 睡眠EXPの倍率(1は既定値のため保存時は省く)
-const MULT_VALID = [1.5, 2, 2.5, 3, 4]; // 互換用(ゆめのかけら・睡眠EXP共通で受け付ける倍率)
+const SHARD_MULTS = [1, 1.5, 2, 2.5, 3]; // ゆめのかけらの倍率
+const EXP_MULTS = [1, 1.5, 2, 3, 4]; // 睡眠EXPの倍率
+const MULT_VALID = [1, 1.5, 2, 2.5, 3, 4]; // 手動上書きとして保存できる倍率(1もイベント自動値の上書き用に保持)
 const INCENSE_SLOTS = 3; // お香のスロット数(お香1〜3)
 const INCENSE_MAX = 24; // お香名の最大文字数
 const INCENSE_PRESETS = ['幸運', '成長', '集中', 'なかよし', 'かいふく'];
@@ -331,15 +331,15 @@ const Store = (() => {
     const cur = weekPlan(weekStart) || { weekStart, field: '', notes: {}, shards: {}, sleepExp: {}, incenses: {} };
     setWeekPlan(weekStart, { ...cur, ...patch });
   }
-  // その日に見せる計画(一覧にあるフィールド・ゆめのかけら倍率・睡眠EXP倍率・お香・その夜のメモ)。どれもなければ null
+  // その日に見せる計画(一覧にあるフィールド・手動倍率・お香・その夜のメモ)。どれもなければ null
   function dayPlan(date) {
     const p = weekPlan(mondayOf(date));
     if (!p) return null;
     const field = fieldOf(p.field), note = p.notes[date] || '';
-    const shard = (p.shards && p.shards[date]) || 1;
-    const sleepExp = (p.sleepExp && p.sleepExp[date]) || 1;
+    const shard = p.shards && p.shards[date] != null ? p.shards[date] : null;
+    const sleepExp = p.sleepExp && p.sleepExp[date] != null ? p.sleepExp[date] : null;
     const incenses = (p.incenses && p.incenses[date]) ? p.incenses[date].filter(Boolean) : [];
-    return field || note || shard !== 1 || sleepExp !== 1 || incenses.length ? { field, note, shard, sleepExp, incenses } : null;
+    return field || note || shard != null || sleepExp != null || incenses.length ? { field, note, shard, sleepExp, incenses } : null;
   }
 
   function setSetting(k, v) { get().settings[k] = v; save(); }

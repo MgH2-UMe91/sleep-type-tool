@@ -106,17 +106,26 @@ const FULL_NAME = `${APP_NAME} for ${FOR_GAME}`;
 // 公式イベントの typeFree(どのタイプのポケモンも出る)の呼び名。内部のデータ名は typeFree のまま
 const YAMI = '【闇鍋】';
 const YAMI_NOTE = 'どのタイプのポケモンも出る';
-const TITLES = { home: APP_NAME, bedding: '今夜の寝具', input: '入力', bulk: '入力', calendar: 'カレンダー', schedule: '週間スケジュール', targets: '週間スケジュール', stats: '統計', data: 'データ管理', about: 'このアプリについて', menu: 'メニュー', events: 'イベント' };
+const TITLES = { home: APP_NAME, bedding: '今夜の寝具', input: '入力', bulk: '入力', calendar: 'カレンダー', stats: '統計', data: 'データ管理', about: 'このアプリについて', menu: 'メニュー', events: 'イベント' };
 // 入力画面(input・bulk)は下のタブに無い(＋ボタンから入る)ので、どのタブも選択表示にしない
-const TAB_OF = { schedule: 'calendar', targets: 'calendar', data: 'menu', about: 'menu', events: 'menu' };
+const TAB_OF = { data: 'menu', about: 'menu', events: 'menu' };
 let cleanup = null;
 
 function route() {
   const [path, qs] = (location.hash.slice(1) || 'home').split('?');
   const [name, id] = path.split('/');
   const q = Object.fromEntries(new URLSearchParams(qs || ''));
-  const view = VIEWS[name] ? name : 'home';
+  if (scheduleModalClose) scheduleModalClose();
   if (cleanup) { cleanup(); cleanup = null; }
+  // 旧 #targets / #schedule URL はカレンダーを開いて週間スケジュールモーダルを出す
+  if (name === 'schedule' || name === 'targets') {
+    const ws = q.w && isYmd(q.w) ? mondayOf(q.w) : null;
+    history.replaceState(null, '', '#calendar');
+    route();
+    openScheduleModal(ws || mondayOf(tonightYmd()), () => route());
+    return;
+  }
+  const view = VIEWS[name] ? name : 'home';
   $('#pageTitle').textContent = TITLES[view];
   $('.topbar .byline').hidden = view !== 'home'; // 「for ポケモンスリープ」はアプリ名の横にだけ
   document.title = view === 'home' ? FULL_NAME : `${TITLES[view]} | ${FULL_NAME}`;
@@ -470,7 +479,7 @@ function viewHome(root) {
     </div>
     <p class="small">${esc(plan.reason)}</p>
     ${plan.more ? `<p class="small muted">${esc(plan.more)}</p>` : ''}
-    ${plan.kind === 'unset' ? '<a class="btn" href="#schedule">週間スケジュールを決める</a>' : '<p class="small"><a href="#schedule">週間スケジュールを見る・変える</a></p>'}
+    ${plan.kind === 'unset' ? '<button type="button" class="btn" id="openSched">週間スケジュールを決める</button>' : '<p class="small"><button type="button" class="link-btn" id="openSched">週間スケジュールを見る・変える</button></p>'}
   </section>
   <div id="bdReview"></div>
   ${missing.length ? `<section class="card"><h2>未入力の日</h2><p class="small muted">直近14日で記録がない日</p>
@@ -491,6 +500,8 @@ function viewHome(root) {
   </div>
   ${needBackup ? `<section class="msg warn">${lastExp ? `最後のバックアップから${expDays}日たちました。` : 'まだバックアップを書き出していません。'}ブラウザのデータを消すと記録も消えます。<a href="#data">データ管理で書き出す</a></section>` : ''}`;
   bindNextWeek(root, today, plan);
+  const openSchedBtn = $('#openSched', root);
+  if (openSchedBtn) openSchedBtn.onclick = () => openScheduleModal(mondayOf(today), () => viewHome(root));
   if (window.beddingReviewCard) window.beddingReviewCard($('#bdReview', root));   // 昨夜のふりかえり(条件がそろったときだけ出る一言カード)
   $$('details[data-fold]', root).forEach(el => el.addEventListener('toggle', () => setFoldOpen(el.dataset.fold, el.open)));
   const nx = $('#browserNoteX', root);
@@ -895,14 +906,17 @@ let calCursor = null; // カレンダーで最後に押した日(まだなら今
 const aimOf = day => { const t = Store.targetOf(day); return t && KINDS.includes(t.target) ? t.target : null; };
 
 // ＋ボタンの選択肢
-function openAddChoice(cursor) {
+function openAddChoice(cursor, onSaved) {
   const ws = mondayOf(cursor);
   const dlg = document.createElement('dialog');
   dlg.className = 'sheet'; dlg.id = 'addChoice';
-  dlg.innerHTML = `<h2>追加</h2><a class="btn block" href="#schedule?w=${ws}" data-add="schedule">週間スケジュール</a><a class="btn ghost block" href="#input" data-add="rec">睡眠の記録</a>
+  dlg.innerHTML = `<h2>追加</h2><button type="button" class="btn block" data-add="schedule">週間スケジュール</button><a class="btn ghost block" href="#input" data-add="rec">睡眠の記録</a>
     <button type="button" class="btn ghost block" data-add="x">やめる</button>`;
   dlg.addEventListener('click', e => {
-    if (e.target === dlg || e.target.closest('[data-add]')) dlg.close();
+    if (e.target === dlg) { dlg.close(); return; }
+    const b = e.target.closest('[data-add]'); if (!b) return;
+    dlg.close(); dlg.remove();
+    if (b.dataset.add === 'schedule') openScheduleModal(ws, onSaved);
   });
   dlg.addEventListener('close', () => dlg.remove());
   document.body.append(dlg);
@@ -1158,16 +1172,34 @@ function viewCalendar(root, id, q) {
     body.innerHTML = calDetailHtml(day, rs);
     for (const el of $$('details.rec-about', body)) el.open = opened.includes(el.dataset.rec);
   });
+  // 週間スケジュールを閉じたあと、カレンダーのマスの狙い色・印と週頭の絵文字・色をまとめて更新する
+  const refreshCalSchedule = () => {
+    for (const cell of $$('button.day', list)) {
+      const day = cell.dataset.d, aim = aimOf(day);
+      cell.classList.remove('aim', 'k-uto', 'k-suya', 'k-gus');
+      if (aim) cell.classList.add('aim', 'k-' + aim);
+      const dl = $('.dline', cell), mk = $('.aimk', cell);
+      if (mk) mk.remove();
+      if (aim) dl.insertAdjacentHTML('beforeend', `<span class="aimk" aria-hidden="true">${AIM_CH[aim]}狙</span>`);
+    }
+    for (const el of $$('button.wk-side', list)) {
+      const ws = el.dataset.ws, wa = weekAim(ws), f = planField(ws);
+      el.classList.remove('k-uto', 'k-suya', 'k-gus');
+      if (wa) el.classList.add('k-' + wa);
+      el.textContent = f ? f.emoji : '';
+      el.setAttribute('aria-label', sideLabel(ws));
+    }
+  };
   const setCursor = day => {
     calCursor = day;
     for (const c of $$('button.day.cursor', list)) c.classList.remove('cursor');
     const el = $(`button.day[data-d="${day}"]`, list); if (el) el.classList.add('cursor');
   };
-  const onFab = e => { e.preventDefault(); openAddChoice(calCursor || today); };
+  const onFab = e => { e.preventDefault(); openAddChoice(calCursor || today, refreshCalSchedule); };
   $('#fab').addEventListener('click', onFab);
   list.addEventListener('click', e => {
     const side = e.target.closest('button.wk-side');
-    if (side) { location.hash = `#schedule?w=${side.dataset.ws}`; return; }
+    if (side) { openScheduleModal(side.dataset.ws, refreshCalSchedule); return; }
     const bar = e.target.closest('button.bar');
     if (bar) { ask(`${bar.dataset.full}\n${bar.dataset.period}`, { ok: '閉じる', cancel: null }); return; }
     const b = e.target.closest('button.day'); if (b) { if (b.dataset.d === (calCursor || today)) openDay(b.dataset.d); else setCursor(b.dataset.d); }   // カーソルのある日をもう一度押したときだけ詳細を開く
@@ -1239,7 +1271,7 @@ function calDetailHtml(d, rs) {
   return `<div class="stack">
     <h2>${fmtDateLong(d)}</h2>
     <p class="small">狙い:${tg ? `${TARGET_LABEL[tg.target]}(${tg.from === 'day' ? '日の設定' : '週の設定'})` : '未設定'}</p>
-    ${(() => { const p = Store.dayPlan(d); return p ? `${p.field ? `<p class="small">フィールド:${p.field.emoji}${esc(p.field.name)}</p>` : ''}${p.shard && p.shard !== 1 ? `<p class="small">ゆめのかけら倍率:×${p.shard}</p>` : ''}${p.sleepExp && p.sleepExp !== 1 ? `<p class="small">睡眠EXP倍率:×${p.sleepExp}</p>` : ''}${p.incenses && p.incenses.length ? `<p class="small">お香:${p.incenses.map(esc).join('・')}</p>` : ''}${p.note ? `<p class="small plan-note">計画メモ:${esc(p.note)}</p>` : ''}` : ''; })()}
+    ${(() => { const p = Store.dayPlan(d), sh = effectiveMult('shards', d), ex = effectiveMult('sleepExp', d); return `${p && p.field ? `<p class="small">フィールド:${p.field.emoji}${esc(p.field.name)}</p>` : ''}${sh.val !== 1 ? `<p class="small">ゆめのかけら倍率:×${sh.val}</p>` : ''}${ex.val !== 1 ? `<p class="small">睡眠EXP倍率:×${ex.val}</p>` : ''}${p && p.incenses && p.incenses.length ? `<p class="small">お香:${p.incenses.map(esc).join('・')}</p>` : ''}${p && p.note ? `<p class="small plan-note">計画メモ:${esc(p.note)}</p>` : ''}`; })()}
     ${(() => { const mn = Moon.markOf(d); return mn ? `<p class="small"><span class="moon-tag ${mn.phase}">${MOON_ICON[mn.phase]}${mn.mark}</span> ${MOON_NAME[mn.phase]}:${fmtDate(mn.center)} ${mn.time}(日本時間)${mn.exact ? '' : `。この日は${MOON_NAME[mn.phase]}の${d < mn.center ? '前日' : '翌日'}`}</p>` : ''; })()}
     ${eventListHtml(Events.byDate()[d] || [])}
     <div class="list">${items || '<p class="small muted">記録はありません。</p>'}</div>
@@ -1274,15 +1306,40 @@ function recentCustomIncenses() {
   return out;
 }
 
-const WC_CAL_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg>';
-let scheduleWeek = null; // 週間スケジュールで開いている週(Events.load後の再描画でも位置を保つ)
+// 指定日の自動倍率(events.json のイベント倍率 + 未来週GSDの満月計算)。複数重複時は公式仕様どおり最大値
+function autoMult(kind, day) {
+  if (kind === 'shards') return Events.multOn(day, 'shardMults');
+  let best = Events.multOn(day, 'expMults');
+  const mn = Moon.markOf(day);
+  if (mn && mn.phase === 'full') best = Math.max(best, mn.exact ? 3 : 2);
+  return best;
+}
+// 手動上書きがあればそれを優先し、なければイベント自動倍率を返す
+function effectiveMult(kind, day) {
+  const wp = Store.weekPlan(mondayOf(day));
+  const m = wp && wp[kind] && wp[kind][day];
+  const auto = autoMult(kind, day);
+  return m != null ? { val: m, auto, manual: m !== auto } : { val: auto, auto, manual: false };
+}
 
-function viewSchedule(root, id, q = {}) {
+const WC_CAL_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg>';
+let scheduleModalClose = null; // 画面遷移時に開いている週間スケジュールモーダルを閉じる用
+
+function openScheduleModal(initialWs, onChanged) {
+  if (scheduleModalClose) scheduleModalClose();
   const today = tonightYmd();
   const thisWeek = mondayOf(today);
   const thisYear = parseYmd(today).getFullYear();
-  let curWeek = (q && q.w && isYmd(q.w)) ? mondayOf(q.w) : (scheduleWeek || thisWeek);
+  let curWeek = initialWs && isYmd(initialWs) ? mondayOf(initialWs) : thisWeek;
   let activeDlg = null;
+  let changed = false;
+
+  const modal = document.createElement('dialog');
+  modal.className = 'wc-modal';
+  modal.id = 'scheduleModal';
+  modal.setAttribute('aria-label', '週間スケジュール');
+
+  const markChanged = () => { changed = true; };
 
   function openSheet(id, html, bind) {
     if (activeDlg && activeDlg.isConnected) { if (activeDlg.open) activeDlg.close(); activeDlg.remove(); }
@@ -1323,6 +1380,7 @@ function viewSchedule(root, id, q = {}) {
         const val = b.dataset.pickAim;
         try {
           Store.setDayTarget(day, val || null);
+          markChanged();
           toast(val ? `${fmtDate(day)}を${AIM_TYPE_NAME[val]}にしました` : `${fmtDate(day)}を週の設定に戻しました`);
           closeDlg();
           render();
@@ -1336,33 +1394,86 @@ function viewSchedule(root, id, q = {}) {
     const list = isExp ? EXP_MULTS : SHARD_MULTS;
     const pfx = isExp ? 'e-' : 's-';
     const label = isExp ? '睡眠EXP倍率' : 'ゆめのかけら倍率';
-    const wp = Store.weekPlan(ws);
-    const cur = (wp && wp[kind] && wp[kind][day]) || 1;
+    const eff = effectiveMult(kind, day);
+    const cur = eff.val;
     const days = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(ws, i));
     openSheet(isExp ? 'expSheet' : 'shardSheet', `
       <h2>${fmtDate(day)}の${label}</h2>
+      <p class="small muted">イベント自動:×${eff.auto}${eff.manual ? '(手動変更中)' : ''}</p>
       <div class="wc-pick-grid">${list.map(m => `<button type="button" class="wc-pick-btn ${pfx}${String(m).replace('.', '_')}" data-pick-mult="${m}" aria-pressed="${cur === m}">×${m}</button>`).join('')}</div>
       <div class="wc-pick-sec">
         <span class="small muted">この週の7日すべてに適用</span>
         <div class="wc-pick-grid">${list.map(m => `<button type="button" class="wc-pick-btn small ${pfx}${String(m).replace('.', '_')}" data-pick-mult-all="${m}">全×${m}</button>`).join('')}</div>
       </div>
-      <button type="button" class="btn ghost block" data-close>閉じる</button>`, (dlg, closeDlg) => {
+      <div class="sheet-foot">
+        ${eff.manual ? '<button type="button" class="btn ghost" data-pick-auto>自動に戻す</button>' : ''}
+        <button type="button" class="btn ghost" data-close>閉じる</button>
+      </div>`, (dlg, closeDlg) => {
       dlg.addEventListener('click', e => {
         if (e.target.closest('[data-close]')) { closeDlg(); return; }
+        const resetAuto = e.target.closest('[data-pick-auto]');
         const one = e.target.closest('[data-pick-mult]');
         const all = e.target.closest('[data-pick-mult-all]');
-        if (!one && !all) return;
-        const val = Number((one || all).dataset[one ? 'pickMult' : 'pickMultAll']);
+        if (!resetAuto && !one && !all) return;
         const prev = (Store.weekPlan(ws) || {})[kind] || {};
         const next = { ...prev };
-        if (all) { for (const x of days) { if (val === 1) delete next[x]; else next[x] = val; } }
-        else { if (val === 1) delete next[day]; else next[day] = val; }
+        let msg;
+        if (resetAuto) {
+          delete next[day];
+          msg = `${fmtDate(day)}の${label}を自動(×${eff.auto})に戻しました`;
+        } else {
+          const val = Number((one || all).dataset[one ? 'pickMult' : 'pickMultAll']);
+          if (all) {
+            for (const x of days) { if (val === autoMult(kind, x)) delete next[x]; else next[x] = val; }
+            msg = `この週すべての${label}を×${val}にしました`;
+          } else {
+            if (val === autoMult(kind, day)) delete next[day]; else next[day] = val;
+            msg = `${fmtDate(day)}の${label}を×${val}にしました`;
+          }
+        }
         try {
           Store.updateWeekPlan(ws, { [kind]: next });
-          toast(all ? `この週すべての${label}を×${val}にしました` : `${fmtDate(day)}の${label}を×${val}にしました`);
+          markChanged();
+          toast(msg);
           closeDlg();
           render();
         } catch (err) { toast('保存できませんでした'); }
+      });
+    });
+  }
+
+  function openNoteSheet(day, ws) {
+    const wp = Store.weekPlan(ws);
+    const cur = (wp && wp.notes && wp.notes[day]) || '';
+    const saveNote = val => {
+      const clean = String(val || '').trim().slice(0, WEEK_NOTE_MAX);
+      const prev = (Store.weekPlan(ws) || {}).notes || {};
+      const next = { ...prev };
+      if (clean) next[day] = clean; else delete next[day];
+      try {
+        Store.updateWeekPlan(ws, { notes: next });
+        markChanged();
+        toast(clean ? `${fmtDate(day)}のメモを保存しました` : `${fmtDate(day)}のメモを消しました`);
+        return true;
+      } catch (err) { toast('保存できませんでした'); return false; }
+    };
+    openSheet('noteSheet', `
+      <h2>${fmtDate(day)}のメモ</h2>
+      <form class="stack" data-note-form>
+        <textarea name="note" rows="3" maxlength="${WEEK_NOTE_MAX}" placeholder="おこう・予定・メモなど">${esc(cur)}</textarea>
+        <div class="sheet-foot">
+          <button type="button" class="btn ghost" data-close>閉じる</button>
+          ${cur ? '<button type="button" class="btn ghost" data-note-clear>消す</button>' : ''}
+          <button type="submit" class="btn">保存する</button>
+        </div>
+      </form>`, (dlg, closeDlg) => {
+      dlg.addEventListener('click', e => {
+        if (e.target.closest('[data-close]')) { closeDlg(); return; }
+        if (e.target.closest('[data-note-clear]')) { if (saveNote('')) { closeDlg(); render(); } }
+      });
+      $('[data-note-form]', dlg).addEventListener('submit', e => {
+        e.preventDefault();
+        if (saveNote(e.target.note.value)) { closeDlg(); render(); }
       });
     });
   }
@@ -1382,6 +1493,7 @@ function viewSchedule(root, id, q = {}) {
       if (arr.some(Boolean)) next[day] = arr; else delete next[day];
       try {
         Store.updateWeekPlan(ws, { incenses: next });
+        markChanged();
         toast(clean ? `${fmtDate(day)}のお香${slot + 1}を「${clean}」にしました` : `${fmtDate(day)}のお香${slot + 1}をクリアしました`);
         return true;
       } catch (err) { toast('保存できませんでした'); return false; }
@@ -1416,7 +1528,6 @@ function viewSchedule(root, id, q = {}) {
   }
 
   function render() {
-    scheduleWeek = curWeek;
     const ws = curWeek;
     const we = addDays(ws, 6);
     const days = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(ws, i));
@@ -1433,16 +1544,17 @@ function viewSchedule(root, id, q = {}) {
     const allSame = effs.every(v => v === effs[0]);
     const weekSelVal = allSame ? effs[0] : '__mixed__';
 
-    // カレンダーと同じ形式の週ヘッダー(月〜日・満月/新月の印・イベント/GSD/NMDの横帯)
+    // カレンダーと同じ形式の週ヘッダー(月〜日・イベント/GSD/NMDの横帯)
     const wevs = Events.forWeek(ws);
     const colOf = day => daysBetween(ws, day) + 1;
     const clip = (a, b) => [a < ws ? ws : a, b > we ? we : b];
     const hasOfficialMoon = sp => wevs.some(e => e.from && e.from <= sp.to && e.to >= sp.from && (sp.phase === 'full' ? /グッドスリープデー/ : /ニュームーンデー/).test(e.title));
-    const bars = [];
+    // カレンダーと同じ並び: 上段に GSD/NMD(公式・月相計算とも)、下段に通常イベント
+    const moonBars = [], evBars = [];
     for (const sp of Moon.spansBetween(ws, we)) {
       if (hasOfficialMoon(sp)) continue;
       const [a, b] = clip(sp.from, sp.to);
-      bars.push(`<button type="button" class="bar moon-bar ${sp.phase}" style="grid-column:${colOf(a)}/${colOf(b) + 1}" data-short="${sp.mark}"
+      moonBars.push(`<button type="button" class="bar moon-bar ${sp.phase}" style="grid-column:${colOf(a)}/${colOf(b) + 1}" data-short="${sp.mark}"
         data-ev-detail="${esc(`${sp.mark}(${MOON_NAME[sp.phase]}の前後)\n${Calc.fmtMd(sp.from)}〜${Calc.fmtMd(sp.to)}(${MOON_NAME[sp.phase]} ${fmtDate(sp.center)} ${sp.time})`)}">${MOON_ICON[sp.phase]}${sp.mark}</button>`);
     }
     for (const e of wevs) {
@@ -1450,17 +1562,19 @@ function viewSchedule(root, id, q = {}) {
       const yami = Events.isYami(e), md = Events.isMoonDay(e);
       const name = Events.displayTitle(e.title).replace(/^【[^】]*】\s*/, '').replace(/[「」]/g, '');
       const detail = [Events.displayTitle(e.title), Events.periodLabel(e), yami ? `${YAMI}(${YAMI_NOTE})` : '', e.boostTypes.length ? `${e.boostTypes.map(k => TYPE_LABEL[k]).join('・')}が有利` : ''].filter(Boolean).join('\n');
-      bars.push(`<button type="button" class="bar ev-bar ${yami ? 'free' : ''} ${md ? 'moon-ev' : ''}" style="grid-column:${colOf(a)}/${colOf(b) + 1}"${md ? ` data-short="${/グッドスリープデー/.test(e.title) ? 'GSD' : 'NMD'}"` : ''}
+      (md ? moonBars : evBars).push(`<button type="button" class="bar ev-bar ${yami ? 'free' : ''} ${md ? 'moon-ev' : ''}" style="grid-column:${colOf(a)}/${colOf(b) + 1}"${md ? ` data-short="${/グッドスリープデー/.test(e.title) ? 'GSD' : 'NMD'}"` : ''}
         data-ev-detail="${esc(detail)}">${yami ? `<b>${YAMI}</b>` : ''}${esc(name)}</button>`);
     }
+    const bars = [...moonBars, ...evBars];
 
     const calWdHtml = `<div class="wc-cal-wd">${['月', '火', '水', '木', '金', '土', '日'].map((w, i) => `<span class="${i === 5 ? 'sat' : i === 6 ? 'sun' : ''}">${w}</span>`).join('')}</div>`;
     const calDaysHtml = `<div class="wc-cal-days">${days.map((day, idx) => {
       const dt = parseYmd(day), dow = dt.getDay();
       const eff = effs[idx];
-      return `<div class="wc-cal-day ${dow === 6 ? 'is-sat' : dow === 0 ? 'is-sun' : ''} ${day === today ? 'today' : ''} ${eff ? 'aim k-' + eff : ''}">
+      const hasNote = !!(wp.notes && wp.notes[day]);
+      return `<button type="button" class="wc-cal-day ${dow === 6 ? 'is-sat' : dow === 0 ? 'is-sun' : ''} ${day === today ? 'today' : ''} ${eff ? 'aim k-' + eff : ''} ${hasNote ? 'has-note' : ''}" data-wc-note="${day}" aria-label="${fmtDate(day)}のメモ${hasNote ? '(メモあり)' : ''}">
         <span class="d num">${dt.getDate()}</span>
-      </div>`;
+      </button>`;
     }).join('')}</div>`;
     const calStripHtml = `<div class="wc-span7 wc-cal-strip">
       ${calWdHtml}
@@ -1470,7 +1584,6 @@ function viewSchedule(root, id, q = {}) {
       </div>
     </div>`;
 
-    // 行1: 行先(フィールド)
     const fieldSel = `<div class="wc-rowlbl">行先</div>
       <div class="wc-span7 wc-field-wrap">
         <select class="wc-field-sel" data-wc-field aria-label="行先(フィールド)">
@@ -1480,7 +1593,6 @@ function viewSchedule(root, id, q = {}) {
         </select>
       </div>`;
 
-    // 行2: 週の狙い(プルダウン)
     const weekAimRow = `<div class="wc-rowlbl">週の<br>狙い</div>
       <div class="wc-span7 wc-field-wrap">
         <select class="wc-field-sel wc-wkaim-sel ${allSame && effs[0] ? 't-' + effs[0] : ''}" data-wc-weekaim aria-label="週の狙い">
@@ -1490,7 +1602,6 @@ function viewSchedule(root, id, q = {}) {
         </select>
       </div>`;
 
-    // 行3: 日の狙い(7列)
     const dayAimCells = days.map((day, idx) => {
       const ov = d.dayTargets.find(t => t.date === day);
       const eff = effs[idx];
@@ -1499,21 +1610,18 @@ function viewSchedule(root, id, q = {}) {
       return `<button type="button" class="wc-cell wc-dayaim ${eff ? 't-' + eff : ''} ${ov ? 'is-over' : ''}" data-wc-dayaim="${day}" aria-label="${esc(aria)}"><span>${lbl}</span></button>`;
     }).join('');
 
-    // 行4: ゆめのかけらの倍率(7列)
     const shardCells = days.map(day => {
-      const m = (wp.shards && wp.shards[day]) || 1;
+      const { val: m, manual } = effectiveMult('shards', day);
       const mk = String(m).replace('.', '_');
-      return `<button type="button" class="wc-cell wc-shard s-${mk} num" data-wc-shard="${day}" aria-label="${fmtDate(day)}のゆめのかけら倍率 ×${m}">×${m}</button>`;
+      return `<button type="button" class="wc-cell wc-shard s-${mk} ${manual ? 'is-over' : ''} num" data-wc-shard="${day}" aria-label="${fmtDate(day)}のゆめのかけら倍率 ×${m}${manual ? '(手動設定)' : ''}">×${m}</button>`;
     }).join('');
 
-    // 行5: 睡眠EXPの倍率(7列)
     const expCells = days.map(day => {
-      const m = (wp.sleepExp && wp.sleepExp[day]) || 1;
+      const { val: m, manual } = effectiveMult('sleepExp', day);
       const mk = String(m).replace('.', '_');
-      return `<button type="button" class="wc-cell wc-exp e-${mk} num" data-wc-exp="${day}" aria-label="${fmtDate(day)}の睡眠EXP倍率 ×${m}">×${m}</button>`;
+      return `<button type="button" class="wc-cell wc-exp e-${mk} ${manual ? 'is-over' : ''} num" data-wc-exp="${day}" aria-label="${fmtDate(day)}の睡眠EXP倍率 ×${m}${manual ? '(手動設定)' : ''}">×${m}</button>`;
     }).join('');
 
-    // 行5〜7: お香1〜3(各7列)
     let incenseRows = '';
     for (let slot = 0; slot < INCENSE_SLOTS; slot++) {
       const cells = days.map(day => {
@@ -1526,12 +1634,11 @@ function viewSchedule(root, id, q = {}) {
       incenseRows += `<div class="wc-rowlbl">お香${slot + 1}</div>${cells}`;
     }
 
-    root.innerHTML = `
-    <section class="card wc-card" aria-label="週間スケジュール">
+    modal.innerHTML = `<section class="card wc-card">
       <div class="wc-head">
         <span class="wc-icon">${WC_CAL_SVG}</span>
         <h2>週間スケジュール</h2>
-        <a class="wc-back" href="#calendar?w=${ws}">‹ カレンダー</a>
+        <button type="button" class="wc-close" data-wc-close aria-label="閉じる">✕</button>
       </div>
       <div class="wc-navrow">
         <button type="button" class="wc-nav" data-wk="-1" aria-label="先週へ">‹ 先週</button>
@@ -1556,18 +1663,9 @@ function viewSchedule(root, id, q = {}) {
         ${expCells}
         ${incenseRows}
       </div>
-    </section>
-    ${windowCard(today)}
-    <details class="card fold">
-      <summary><h2 class="small-h">狙いの考え方(推定)</h2></summary>
-      <div class="stack" style="margin-top:6px">
-        <p class="small">タイプを出したい週にだけ、狙うタイプを付けてください。狙わない週は「狙わない」のままで大丈夫です。その週には、次の狙いに向けて意識するタイプを自動で表示します。</p>
-        <p class="small muted">考え方(推定):タイプは、その夜の割合が直近30回の中で目立って多いものになる。狙う週の前は狙うタイプを少なめにして平均を下げておくと、狙う週に出やすい。週は月曜始まり。</p>
-      </div>
-    </details>`;
+    </section>`;
 
-    // 幅に収まらない GSD/NMD 帯は短い表記にそろえ、帯の高さぶん日付マスの下を広げる(カレンダーと同じ挙動)
-    const barBox = $('.wc-bars', root);
+    const barBox = $('.wc-bars', modal);
     if (barBox) {
       for (const el of $$('.bar[data-short]', barBox)) {
         if (el.scrollWidth > el.clientWidth + 1) { el.textContent = el.dataset.short; el.classList.add('short'); }
@@ -1576,11 +1674,25 @@ function viewSchedule(root, id, q = {}) {
     }
   }
 
-  const onChange = e => {
+  let closed = false;
+  const finish = notify => {
+    if (closed) return;
+    closed = true;
+    if (activeDlg && activeDlg.isConnected) { if (activeDlg.open) activeDlg.close(); activeDlg.remove(); }
+    if (modal.open) modal.close();
+    if (modal.isConnected) modal.remove();
+    if (scheduleModalClose === forceClose) scheduleModalClose = null;
+    if (changed && notify && onChanged) onChanged();
+  };
+  const forceClose = () => finish(false);
+  scheduleModalClose = forceClose;
+
+  modal.addEventListener('change', e => {
     const el = e.target;
     if (el.matches('[data-wc-field]')) {
       try {
         Store.updateWeekPlan(curWeek, { field: el.value });
+        markChanged();
         const f = fieldOf(el.value);
         toast(f ? `行先を${f.name}にしました` : '行先を未定にしました');
         render();
@@ -1592,20 +1704,23 @@ function viewSchedule(root, id, q = {}) {
       if (val === '__mixed__') return;
       try {
         Store.setWeekTarget(curWeek, val || null);
-        // 週の狙いをプルダウンで決め直したら、この週の日ごとの上書きもそろえる
         for (let i = 0; i < 7; i++) Store.setDayTarget(addDays(curWeek, i), null);
+        markChanged();
         toast(val ? `${fmtDate(curWeek)}の週を${TARGET_LABEL[val]}狙いにしました` : '狙わない週にしました');
         render();
       } catch (err) { toast('保存できませんでした'); }
     }
-  };
+  });
 
-  const onClick = e => {
+  modal.addEventListener('click', e => {
+    if (e.target === modal || e.target.closest('[data-wc-close]')) { finish(true); return; }
     const nav = e.target.closest('[data-wk]');
     if (nav) { curWeek = addDays(curWeek, 7 * Number(nav.dataset.wk)); render(); return; }
     if (e.target.closest('[data-wk-today]')) { curWeek = thisWeek; render(); return; }
     const ev = e.target.closest('[data-ev-detail]');
     if (ev) { ask(ev.dataset.evDetail, { ok: '閉じる', cancel: null }); return; }
+    const nt = e.target.closest('[data-wc-note]');
+    if (nt) { openNoteSheet(nt.dataset.wcNote, curWeek); return; }
     const da = e.target.closest('[data-wc-dayaim]');
     if (da) { openDayAimPicker(da.dataset.wcDayaim, curWeek); return; }
     const sh = e.target.closest('[data-wc-shard]');
@@ -1614,17 +1729,14 @@ function viewSchedule(root, id, q = {}) {
     if (ex) { openMultPicker('sleepExp', ex.dataset.wcExp, curWeek); return; }
     const inc = e.target.closest('[data-wc-inc]');
     if (inc) { openIncensePicker(inc.dataset.wcInc, Number(inc.dataset.slot), curWeek); return; }
-  };
+  });
+  modal.addEventListener('close', () => finish(true));
 
-  root.addEventListener('change', onChange);
-  root.addEventListener('click', onClick);
+  document.body.append(modal);
+  showDialog(modal, modal);
   render();
-  // root(#view)は画面をまたいで使い回すので、離れるときにリスナーとシートを外す
-  return () => {
-    root.removeEventListener('change', onChange);
-    root.removeEventListener('click', onClick);
-    if (activeDlg && activeDlg.isConnected) { if (activeDlg.open) activeDlg.close(); activeDlg.remove(); }
-  };
+  $('h2', modal).tabIndex = -1;
+  $('h2', modal).focus({ preventScroll: true });
 }
 
 // ================= 統計 =================
@@ -2001,7 +2113,7 @@ function viewEvents(root) {
   return () => root.removeEventListener('click', onClick);
 }
 
-const VIEWS = { home: viewHome, bedding: viewBedding, input: viewInput, bulk: viewInput, calendar: viewCalendar, schedule: viewSchedule, targets: viewSchedule, stats: viewStats, data: viewData, about: viewAbout, menu: viewMenu, events: viewEvents };
+const VIEWS = { home: viewHome, bedding: viewBedding, input: viewInput, bulk: viewInput, calendar: viewCalendar, stats: viewStats, data: viewData, about: viewAbout, menu: viewMenu, events: viewEvents };
 
 Store.load();
 applyTheme();
@@ -2035,4 +2147,4 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   const v = (document.querySelector('script[src*="app.js"]').getAttribute('src').match(/v=([\w-]+)/) || [])[1] || 'dev';
   navigator.serviceWorker.register('sw.js?v=' + v, { scope: './', updateViaCache: 'none' }).catch(() => { /* 使えない環境では普通に動く */ });
 }
-Events.load().then(changed => { if (changed && /^#(home|schedule|targets|events)?($|\?)/.test(location.hash || '#home')) route(); });
+Events.load().then(changed => { if (changed && /^#(home|events)?($|\?)/.test(location.hash || '#home')) route(); });

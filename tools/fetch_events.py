@@ -1,7 +1,7 @@
 """ポケモンスリープ公式サイトのニュースからイベント・キャンペーンの情報を集めて events.json に書き出す。
 
 - Python 標準ライブラリだけで動く(GitHub Actions から定期実行)
-- 取り出すのはタイトル・カテゴリ・掲載日・開催期間・URL と、睡眠タイプに関する2つの印だけ。本文や画像は保存しない
+- 取り出すのはタイトル・カテゴリ・掲載日・開催期間・URL と、睡眠タイプに関する印・ゆめのかけら/睡眠EXPの倍率だけ。本文や画像は保存しない
 - 一度見た記事の id は checkedIds に残し、次回からは取得しない。アクセスは間隔を空けて最小限にする
 
 使い方: python tools/fetch_events.py [出力先 events.json]
@@ -142,6 +142,103 @@ def parse_types(text):
     return type_free, sorted(boost, key=order.index)
 
 
+def game_date(iso):
+    """ISO日時 → ゲーム上の日付(午前4時切り替わり)"""
+    if not iso:
+        return None
+    try:
+        dt = datetime.fromisoformat(iso)
+    except ValueError:
+        return None
+    return (dt.astimezone(JST) - timedelta(hours=4)).date()
+
+
+def parse_mult_num(text):
+    m = re.search(r'(\d+(?:\.\d+)?)\s*倍', text)
+    if not m:
+        return None
+    val = float(m.group(1))
+    if not (1 < val <= 10):
+        return None
+    return int(val) if val.is_integer() else val
+
+
+def parse_heading_days(head, all_days):
+    """【...】の見出しから該当するゲーム上の日付リストを返す。ボーナス対象外の見出しなら None"""
+    h = head.strip()
+    if not h or not all_days:
+        return None
+    if re.search(r'ピックアップ|配布期間|開催期間|開催フィールド|ミッション|交換所|重要|内容|注意', h):
+        return None
+    if '全日程' in h:
+        return list(all_days)
+    # 「1日目, 3日目」「2日目(満月の日)」など
+    nths = [int(n) for n in re.findall(r'(\d+)\s*日目', h)]
+    if nths:
+        return [all_days[n - 1] for n in nths if 1 <= n <= len(all_days)]
+    # 「1週目 (12/28 ～ 1/3)」「12/24」「最終日(12/27)」「それ以外の日 (12/21 ～ 12/23,12/26)」など
+    md_map = {(d.month, d.day): d for d in all_days}
+    found = []
+    for m in re.finditer(r'(\d{1,2})/(\d{1,2})(?:\s*(?:\([^)]*\))?\s*[～〜~ー－-]\s*(\d{1,2})/(\d{1,2}))?', h):
+        sm, sd, em, ed = m.groups()
+        d1 = md_map.get((int(sm), int(sd)))
+        if not d1:
+            continue
+        if em and ed:
+            d2 = md_map.get((int(em), int(ed)))
+            if d2 and d2 >= d1:
+                cur = d1
+                while cur <= d2:
+                    if cur not in found:
+                        found.append(cur)
+                    cur += timedelta(days=1)
+                continue
+        if d1 not in found:
+            found.append(d1)
+    if found:
+        return found
+    if '最終日' in h:
+        return [all_days[-1]]
+    return None
+
+
+def parse_bonuses(text, start_iso, end_iso):
+    """記事のボーナス欄から日ごとのゆめのかけら倍率(リサーチ)・睡眠EXP倍率を取り出す"""
+    d_start = game_date(start_iso)
+    d_end = game_date(end_iso) or d_start
+    if not d_start or not d_end or d_end < d_start:
+        return {}, {}
+    all_days = []
+    cur = d_start
+    while cur <= d_end and len(all_days) < 62:
+        all_days.append(cur)
+        cur += timedelta(days=1)
+
+    shard_mults = {}
+    exp_mults = {}
+    current_days = None
+    for ln in text.split('\n'):
+        hm = re.match(r'^【([^】]+)】$', ln)
+        if hm:
+            current_days = parse_heading_days(hm.group(1), all_days)
+            continue
+        if not current_days or not ln.startswith('・'):
+            continue
+        if 'リサーチ' in ln and 'ゆめのかけら' in ln and not re.search(r'使用量|メインスキル|消費', ln):
+            v = parse_mult_num(ln)
+            if v:
+                for d in current_days:
+                    k = d.isoformat()
+                    shard_mults[k] = max(shard_mults.get(k, 0), v)
+        if '睡眠EXP' in ln and not re.search(r'アメを使用|使用量', ln):
+            v = parse_mult_num(ln)
+            if v:
+                for d in current_days:
+                    k = d.isoformat()
+                    exp_mults[k] = max(exp_mults.get(k, 0), v)
+    return dict(sorted(shard_mults.items())), dict(sorted(exp_mults.items()))
+
+
 def load(path):
     try:
         data = json.loads(path.read_text(encoding='utf-8'))
@@ -153,12 +250,29 @@ def load(path):
 
 
 def main():
-    out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent / 'events.json'
+    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    backfill = '--backfill' in sys.argv[1:]
+    out = Path(args[0]) if args else Path(__file__).resolve().parent.parent / 'events.json'
     data = load(out)
     checked = list(data.get('checkedIds', []))
     events = {e['id']: e for e in data.get('events', [])}
     today = datetime.now(JST).date()
     changed = False
+
+    if backfill:
+        for e in events.values():
+            if ('shardMults' in e and 'expMults' in e) or not e.get('url', '').startswith(ARTICLE_PREFIX):
+                continue
+            try:
+                text = page_text(fetch(e['url']))
+            except Exception as err:
+                print(f'再取得に失敗: {e["url"]}: {err}', file=sys.stderr)
+                continue
+            sm, em = parse_bonuses(text, e.get('start'), e.get('end'))
+            e['shardMults'] = sm
+            e['expMults'] = em
+            changed = True
+            print(f'補完: {e["title"]} shards={len(sm)}日 exp={len(em)}日')
 
     for category, list_url in CATEGORY_PAGES.items():
         try:
@@ -183,6 +297,7 @@ def main():
                 continue
             start, end = parse_period(text, posted)
             type_free, boost = parse_types(text)
+            shard_mults, exp_mults = parse_bonuses(text, start, end)
             events[it['id']] = {
                 'id': it['id'],
                 'title': it['title'],
@@ -193,10 +308,12 @@ def main():
                 'url': it['url'],
                 'typeFree': type_free,
                 'boostTypes': boost,
+                'shardMults': shard_mults,
+                'expMults': exp_mults,
             }
             checked.append(it['id'])
             changed = True
-            print(f'追加: {it["title"]} {start} ～ {end} typeFree={type_free} boost={boost}')
+            print(f'追加: {it["title"]} {start} ～ {end} typeFree={type_free} boost={boost} shards={len(shard_mults)}日 exp={len(exp_mults)}日')
 
     # 終了から1年以上たったものは消す(id は確認済みに残す)
     limit = today - timedelta(days=KEEP_DAYS)

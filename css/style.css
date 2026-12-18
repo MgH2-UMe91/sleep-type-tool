@@ -307,10 +307,19 @@ details.manual[open] > summary { margin-bottom: 8px; }
 .dbg-crop { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
 .dbg-crop canvas { max-width: 100%; max-height: 64px; width: auto; height: auto; object-fit: contain; border: 1px solid var(--line); background: #fff; align-self: flex-start; }
 
-/* 狙い設定:週ごとのイベント風カード */
+.link-btn { appearance: none; border: 0; background: none; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; }
+/* 週間スケジュール:カード単体モーダル */
+dialog.wc-modal {
+  margin: auto; width: min(26rem, calc(100% - 16px));
+  max-height: calc(100vh - 28px); max-height: calc(100dvh - 28px);
+  overflow-y: auto; overscroll-behavior: contain;
+  padding: 0; border: 0; border-radius: 20px; background: transparent;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .42);
+}
+dialog.wc-modal::backdrop { background: rgba(0, 0, 0, .55); }
 .wc-card {
   border-radius: 20px; padding: 16px 10px 14px; gap: 12px;
-  box-shadow: 0 2px 14px rgba(28, 32, 51, .06);
+  box-shadow: none;
 }
 .wc-head { display: flex; align-items: center; gap: 10px; padding: 0 2px; }
 .wc-icon {
@@ -319,11 +328,13 @@ details.manual[open] > summary { margin-bottom: 8px; }
   background: var(--accent-soft); color: var(--accent);
 }
 .wc-head h2 { font-size: 1.2rem; font-weight: 800; letter-spacing: -.01em; }
-.wc-back {
-  margin-left: auto; flex: none; text-decoration: none;
-  font-size: .8rem; font-weight: 700; color: var(--accent);
-  background: var(--surface-2); border: 1px solid var(--line);
-  border-radius: 999px; padding: 5px 11px; white-space: nowrap;
+.wc-close {
+  margin-left: auto; flex: none; appearance: none;
+  width: 34px; height: 34px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface-2); color: var(--muted);
+  font: inherit; font-size: .95rem; font-weight: 700; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; touch-action: manipulation;
 }
 .wc-navrow { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px; }
 .wc-nav {
@@ -362,9 +373,15 @@ details.manual[open] > summary { margin-bottom: 8px; }
 .wc-cal-body > .wc-cal-days { grid-column: 1; grid-row: 1; }
 .wc-cal-body > .wc-bars { grid-column: 1; grid-row: 1; align-self: end; position: relative; z-index: 2; pointer-events: none; margin: 0 0 4px; }
 .wc-cal-day {
+  appearance: none; font: inherit; color: var(--ink); position: relative;
   border: 1px solid var(--line); border-radius: 8px; background: var(--surface);
   min-height: 36px; padding: 7px 2px calc(7px + var(--bh, 0px));
   display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+  cursor: pointer; touch-action: manipulation;
+}
+.wc-cal-day.has-note::after {
+  content: ""; position: absolute; top: 5px; right: 4px;
+  width: 5px; height: 5px; border-radius: 50%; background: var(--accent);
 }
 .wc-cal-day.k-uto { --k: var(--t-uto); } .wc-cal-day.k-suya { --k: var(--t-suya); } .wc-cal-day.k-gus { --k: var(--t-gus); }
 .wc-cal-day.aim { background: color-mix(in srgb, var(--k) 16%, var(--surface)); box-shadow: inset 0 3px 0 var(--k); }
@@ -407,7 +424,7 @@ details.manual[open] > summary { margin-bottom: 8px; }
 .wc-dayaim.t-uto { background: var(--t-uto); color: var(--chip-ink); }
 .wc-dayaim.t-suya { background: var(--t-suya); color: var(--chip-ink); }
 .wc-dayaim.t-gus { background: var(--t-gus); color: var(--chip-ink); }
-.wc-dayaim.is-over { box-shadow: inset 0 0 0 2px var(--accent); }
+.wc-dayaim.is-over, .wc-shard.is-over, .wc-exp.is-over { box-shadow: inset 0 0 0 2px var(--accent); }
 
 .wc-shard, .wc-exp { min-height: 36px; font-size: .74rem; font-weight: 800; }
 .wc-shard.s-1, .wc-exp.e-1 { background: var(--wc-cell-bg); color: var(--muted); }

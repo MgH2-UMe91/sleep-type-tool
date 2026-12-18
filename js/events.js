@@ -23,6 +23,16 @@ const Events = (() => {
   const dayStartIso = d => `${d}T04:00:00+09:00`;
   const dayEndIso = d => `${addDays(d, 1)}T03:59:00+09:00`;
 
+  function cleanMultMap(m) {
+    const out = {};
+    if (!m || typeof m !== 'object') return out;
+    for (const [k, v] of Object.entries(m)) {
+      const n = Number(v);
+      if (isYmd(k) && n > 1 && n <= 10) out[k] = n;
+    }
+    return out;
+  }
+
   // 1件をそろえる。id とタイトルがなければ捨てる
   function clean(e) {
     if (!e || !isSafeId(e.id) || !e.title) return null;
@@ -32,6 +42,8 @@ const Events = (() => {
       url: isHttpUrl(e.url) ? e.url : '',
       typeFree: !!e.typeFree,
       boostTypes: Array.isArray(e.boostTypes) ? e.boostTypes.filter(k => KINDS.includes(k)) : [],
+      shardMults: cleanMultMap(e.shardMults),
+      expMults: cleanMultMap(e.expMults),
     };
   }
 
@@ -77,6 +89,15 @@ const Events = (() => {
   }
   // 週(月曜始まり)に重なるイベント
   const forWeek = ws => list().filter(e => e.from && e.from <= addDays(ws, 6) && e.to >= ws);
+  // 指定日のイベント自動倍率(複数重なる日は公式仕様どおり大きい方を採用)。無ければ 1
+  function multOn(day, field) {
+    let best = 1;
+    for (const e of list()) {
+      const v = e[field] && e[field][day];
+      if (v && v > best) best = v;
+    }
+    return best;
+  }
 
   const periodLabel = e => !e.from ? '期間未定' : e.from === e.to ? `${Calc.fmtMd(e.from)}` : `${Calc.fmtMd(e.from)}〜${Calc.fmtMd(e.to)}`;
   // 長いタイトルを短くする。「闇鍋」「タイプ不問」などの大事な語が後ろにあるときは、それを残す
@@ -94,5 +115,5 @@ const Events = (() => {
   // 「闇鍋」として表示するか(typeFree で、NMD・GSD のイベントではないもの)
   const isYami = e => !!e.typeFree && !isMoonDay(e);
 
-  return { load, list, official, byDate, forWeek, gameDate, dayStartIso, dayEndIso, periodLabel, shortTitle, clean, displayTitle, isMoonDay, isYami, setRemoteForTest: l => { remote = l.map(clean).filter(Boolean); } };
+  return { load, list, official, byDate, forWeek, multOn, gameDate, dayStartIso, dayEndIso, periodLabel, shortTitle, clean, displayTitle, isMoonDay, isYami, setRemoteForTest: l => { remote = l.map(clean).filter(Boolean); } };
 })();
