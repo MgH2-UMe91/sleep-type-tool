@@ -1292,7 +1292,7 @@ function fmtWeekRange(ws, refYear) {
 
 // 過去に手入力したお香(定番以外)を新しい順に最大12件集める
 function recentCustomIncenses() {
-  const seen = new Set([...INCENSE_PRESETS, 'かいふく']), out = [];
+  const seen = new Set([...INCENSE_PRESETS, 'かいふく', 'なかよし']), out = [];
   const plans = (Store.get().weekPlans || []).slice().sort((a, b) => a.weekStart < b.weekStart ? 1 : -1);
   for (const p of plans) {
     if (!p.incenses) continue;

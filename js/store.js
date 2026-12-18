@@ -35,11 +35,11 @@ const EXP_MULTS = [1, 1.5, 2, 3, 4]; // 睡眠EXPの倍率
 const MULT_VALID = [1, 1.5, 2, 2.5, 3, 4]; // 手動上書きとして保存できる倍率(1もイベント自動値の上書き用に保持)
 const INCENSE_SLOTS = 3; // お香のスロット数(お香1〜3)
 const INCENSE_MAX = 24; // お香名の最大文字数
-const INCENSE_PRESETS = ['幸運', '成長', '集中', 'なかよし', '回復'];
-// お香の色分け(表示だけ。保存する文字列は変えない。旧表記「かいふく」「仲良し」も同じ色)
-const INCENSE_KIND = { '幸運': 'luck', '成長': 'grow', '集中': 'focus', 'なかよし': 'friend', '仲良し': 'friend', '回復': 'heal', 'かいふく': 'heal' };
+const INCENSE_PRESETS = ['幸運', '成長', '集中', '仲良し', '回復'];
+// お香の色分け(表示だけ。保存する文字列は変えない。旧表記「かいふく」「なかよし」も同じ色)
+const INCENSE_KIND = { '幸運': 'luck', '成長': 'grow', '集中': 'focus', '仲良し': 'friend', 'なかよし': 'friend', '回復': 'heal', 'かいふく': 'heal' };
 const incenseKind = (n) => INCENSE_KIND[n] || '';
-const incenseLabel = (n) => n === 'かいふく' ? '回復' : n;
+const incenseLabel = (n) => n === 'かいふく' ? '回復' : n === 'なかよし' ? '仲良し' : n;
 
 // ---------- 日付のヘルパー(すべて端末のローカル日付) ----------
 const pad2 = n => String(n).padStart(2, '0');

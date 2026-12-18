@@ -23,18 +23,18 @@
   --wc-lbl-bg: #eef1fa;
   --wc-lbl-ink: #3a4ba3;
   --wc-cell-bg: #f4f6fc;
-  --wc-s15-bg: #fff7dc; --wc-s15-ink: #7a4a00;
-  --wc-s2-bg: #fdecb0; --wc-s2-ink: #6b4200;
-  --wc-s25-bg: #fbe190; --wc-s25-ink: #5e3a00;
-  --wc-s3-bg: #f8d46a; --wc-s3-ink: #4f3000;
-  --wc-e15-bg: #fde8e6; --wc-e15-ink: #a3261c;
-  --wc-e2-bg: #fbcfca; --wc-e2-ink: #8f1d14;
-  --wc-e3-bg: #f7aea6; --wc-e3-ink: #6e120c;
-  --inc-luck-bg: #fdeba0; --inc-luck-ink: #6b4a00;
-  --inc-grow-bg: #fbc9c4; --inc-grow-ink: #8f1d14;
-  --inc-focus-bg: #c3dcff; --inc-focus-ink: #0f3f7d;
-  --inc-friend-bg: #fbcfe3; --inc-friend-ink: #8a1f55;
-  --inc-heal-bg: #d7efa6; --inc-heal-ink: #3f5f0c;
+  --wc-s15-bg: #fffdf2; --wc-s15-ink: #b08a00;
+  --wc-s2-bg: #fffae0; --wc-s2-ink: #a07c00;
+  --wc-s25-bg: #fff6cc; --wc-s25-ink: #8f6e00;
+  --wc-s3-bg: #fff0b0; --wc-s3-ink: #7a5e00;
+  --wc-e15-bg: #fff6f5; --wc-e15-ink: #d9473b;
+  --wc-e2-bg: #ffeeec; --wc-e2-ink: #c93a2e;
+  --wc-e3-bg: #ffe3e0; --wc-e3-ink: #b02c21;
+  --inc-luck-bg: #fffae0; --inc-luck-ink: #a07c00;
+  --inc-grow-bg: #fff1ef; --inc-grow-ink: #c93a2e;
+  --inc-focus-bg: #f0f6ff; --inc-focus-ink: #2f6fd0;
+  --inc-friend-bg: #fff2f8; --inc-friend-ink: #c93f86;
+  --inc-heal-bg: #f5fae8; --inc-heal-ink: #5f8a1a;
   --radius: 12px;
   --f-body: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
   --f-num: ui-monospace, "SF Mono", "Consolas", monospace;
@@ -46,12 +46,18 @@
     --accent: #a2aef2; --accent-ink: #11131c; --accent-soft: #252b49; --auto-bg: #1c3427; --auto-ink: #8fe0b2;
     --warn: #f2a86c; --warn-soft: #3a2a1d; --err: #ff8a80; --err-soft: #3b1f1e; --ok: #74d39d;
     --wc-lbl-bg: #23283d; --wc-lbl-ink: #a2aef2; --wc-cell-bg: #222638;
-    --wc-s15-bg: #3b3018; --wc-s15-ink: #ffd778; --wc-s2-bg: #4a3b15; --wc-s2-ink: #ffdc84;
-    --wc-s25-bg: #594617; --wc-s25-ink: #ffe296; --wc-s3-bg: #6b5319; --wc-s3-ink: #ffe9ad;
-    --wc-e15-bg: #3d2020; --wc-e15-ink: #ff9e94; --wc-e2-bg: #522626; --wc-e2-ink: #ffb3aa; --wc-e3-bg: #6b2c2c; --wc-e3-ink: #ffc9c3;
-    --inc-luck-bg: #4a3b15; --inc-luck-ink: #ffdc84; --inc-grow-bg: #522626; --inc-grow-ink: #ffb3aa;
-    --inc-focus-bg: #1f4473; --inc-focus-ink: #b8e3ff; --inc-friend-bg: #55233e; --inc-friend-ink: #ffb8d8;
-    --inc-heal-bg: #35461a; --inc-heal-ink: #c9ec8a;
+    --wc-s15-bg: #1e1c12; --wc-s15-ink: #d9bf55;
+    --wc-s2-bg: #252113; --wc-s2-ink: #e3c960;
+    --wc-s25-bg: #2c2714; --wc-s25-ink: #ecd26c;
+    --wc-s3-bg: #332d15; --wc-s3-ink: #f5db78;
+    --wc-e15-bg: #261a1a; --wc-e15-ink: #e8837a;
+    --wc-e2-bg: #2d1c1b; --wc-e2-ink: #ef8f86;
+    --wc-e3-bg: #351f1e; --wc-e3-ink: #f59a92;
+    --inc-luck-bg: #252113; --inc-luck-ink: #e3c960;
+    --inc-grow-bg: #2d1c1b; --inc-grow-ink: #ef8f86;
+    --inc-focus-bg: #16253a; --inc-focus-ink: #7fb8ff;
+    --inc-friend-bg: #2f1b28; --inc-friend-ink: #f58fbd;
+    --inc-heal-bg: #1f2a14; --inc-heal-ink: #a5d65c;
     color-scheme: dark;
   }
 }
@@ -60,12 +66,18 @@
   --accent: #a2aef2; --accent-ink: #11131c; --accent-soft: #252b49; --auto-bg: #1c3427; --auto-ink: #8fe0b2;
   --warn: #f2a86c; --warn-soft: #3a2a1d; --err: #ff8a80; --err-soft: #3b1f1e; --ok: #74d39d;
   --wc-lbl-bg: #23283d; --wc-lbl-ink: #a2aef2; --wc-cell-bg: #222638;
-  --wc-s15-bg: #3b3018; --wc-s15-ink: #ffd778; --wc-s2-bg: #4a3b15; --wc-s2-ink: #ffdc84;
-  --wc-s25-bg: #594617; --wc-s25-ink: #ffe296; --wc-s3-bg: #6b5319; --wc-s3-ink: #ffe9ad;
-  --wc-e15-bg: #3d2020; --wc-e15-ink: #ff9e94; --wc-e2-bg: #522626; --wc-e2-ink: #ffb3aa; --wc-e3-bg: #6b2c2c; --wc-e3-ink: #ffc9c3;
-  --inc-luck-bg: #4a3b15; --inc-luck-ink: #ffdc84; --inc-grow-bg: #522626; --inc-grow-ink: #ffb3aa;
-  --inc-focus-bg: #1f4473; --inc-focus-ink: #b8e3ff; --inc-friend-bg: #55233e; --inc-friend-ink: #ffb8d8;
-  --inc-heal-bg: #35461a; --inc-heal-ink: #c9ec8a;
+  --wc-s15-bg: #1e1c12; --wc-s15-ink: #d9bf55;
+  --wc-s2-bg: #252113; --wc-s2-ink: #e3c960;
+  --wc-s25-bg: #2c2714; --wc-s25-ink: #ecd26c;
+  --wc-s3-bg: #332d15; --wc-s3-ink: #f5db78;
+  --wc-e15-bg: #261a1a; --wc-e15-ink: #e8837a;
+  --wc-e2-bg: #2d1c1b; --wc-e2-ink: #ef8f86;
+  --wc-e3-bg: #351f1e; --wc-e3-ink: #f59a92;
+  --inc-luck-bg: #252113; --inc-luck-ink: #e3c960;
+  --inc-grow-bg: #2d1c1b; --inc-grow-ink: #ef8f86;
+  --inc-focus-bg: #16253a; --inc-focus-ink: #7fb8ff;
+  --inc-friend-bg: #2f1b28; --inc-friend-ink: #f58fbd;
+  --inc-heal-bg: #1f2a14; --inc-heal-ink: #a5d65c;
   color-scheme: dark;
 }
 
@@ -461,6 +473,12 @@ dialog.wc-modal::backdrop { background: rgba(0, 0, 0, .55); }
 .wc-inc.inc-focus .wc-inc-txt { color: var(--inc-focus-ink); }
 .wc-inc.inc-friend .wc-inc-txt { color: var(--inc-friend-ink); }
 .wc-inc.inc-heal .wc-inc-txt { color: var(--inc-heal-ink); }
+/* 色分けは「淡い地+色の縁」。倍率は ×1 以外、お香は色のついたものに縁を付ける(縁は文字色と同じ) */
+.wc-shard:not(.s-1), .wc-exp:not(.e-1) { box-shadow: inset 0 0 0 1.5px currentColor; }
+.wc-shard.is-over:not(.s-1), .wc-exp.is-over:not(.e-1) { box-shadow: inset 0 0 0 1.5px currentColor, inset 0 0 0 3.5px var(--accent); }
+.wc-inc[class*="inc-"] { box-shadow: inset 0 0 0 1.5px currentColor; }
+.wc-inc.inc-luck { color: var(--inc-luck-ink); } .wc-inc.inc-grow { color: var(--inc-grow-ink); } .wc-inc.inc-focus { color: var(--inc-focus-ink); }
+.wc-inc.inc-friend { color: var(--inc-friend-ink); } .wc-inc.inc-heal { color: var(--inc-heal-ink); }
 .wc-chev {
   width: 5px; height: 5px; flex: none;
   border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted);
@@ -483,6 +501,7 @@ dialog.wc-modal::backdrop { background: rgba(0, 0, 0, .55); }
 .wc-pick-btn.e-1_5 { background: var(--wc-e15-bg); color: var(--wc-e15-ink); border-color: transparent; }
 .wc-pick-btn.e-2, .wc-pick-btn.e-2_5 { background: var(--wc-e2-bg); color: var(--wc-e2-ink); border-color: transparent; }
 .wc-pick-btn.e-3, .wc-pick-btn.e-4 { background: var(--wc-e3-bg); color: var(--wc-e3-ink); border-color: transparent; }
+.wc-pick-btn.s-1_5, .wc-pick-btn.s-2, .wc-pick-btn.s-2_5, .wc-pick-btn.s-3, .wc-pick-btn.e-1_5, .wc-pick-btn.e-2, .wc-pick-btn.e-2_5, .wc-pick-btn.e-3, .wc-pick-btn.e-4 { box-shadow: inset 0 0 0 1.5px currentColor; }
 .wc-pick-btn[aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: 1px; }
 
 .wc-chip-grid { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -495,6 +514,7 @@ dialog.wc-modal::backdrop { background: rgba(0, 0, 0, .55); }
 .wc-chip-btn.ghost { background: transparent; color: var(--muted); }
 .wc-chip-btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .wc-chip-btn[class*="inc-"][aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: 1px; }
+.wc-chip-btn[class*="inc-"] { box-shadow: inset 0 0 0 1.5px currentColor; }
 .wc-chip-btn.inc-luck { background: var(--inc-luck-bg); color: var(--inc-luck-ink); border-color: transparent; }
 .wc-chip-btn.inc-grow { background: var(--inc-grow-bg); color: var(--inc-grow-ink); border-color: transparent; }
 .wc-chip-btn.inc-focus { background: var(--inc-focus-bg); color: var(--inc-focus-ink); border-color: transparent; }
