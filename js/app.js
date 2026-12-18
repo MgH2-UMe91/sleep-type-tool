@@ -1271,7 +1271,7 @@ function calDetailHtml(d, rs) {
   return `<div class="stack">
     <h2>${fmtDateLong(d)}</h2>
     <p class="small">狙い:${tg ? `${TARGET_LABEL[tg.target]}(${tg.from === 'day' ? '日の設定' : '週の設定'})` : '未設定'}</p>
-    ${(() => { const p = Store.dayPlan(d), sh = effectiveMult('shards', d), ex = effectiveMult('sleepExp', d); return `${p && p.field ? `<p class="small">フィールド:${p.field.emoji}${esc(p.field.name)}</p>` : ''}${sh.val !== 1 ? `<p class="small">ゆめのかけら倍率:×${sh.val}</p>` : ''}${ex.val !== 1 ? `<p class="small">睡眠EXP倍率:×${ex.val}</p>` : ''}${p && p.incenses && p.incenses.length ? `<p class="small">お香:${p.incenses.map(esc).join('・')}</p>` : ''}${p && p.note ? `<p class="small plan-note">計画メモ:${esc(p.note)}</p>` : ''}`; })()}
+    ${(() => { const p = Store.dayPlan(d), sh = effectiveMult('shards', d), ex = effectiveMult('sleepExp', d); return `${p && p.field ? `<p class="small">フィールド:${p.field.emoji}${esc(p.field.name)}</p>` : ''}${sh.val !== 1 ? `<p class="small">ゆめのかけら倍率:×${sh.val}</p>` : ''}${ex.val !== 1 ? `<p class="small">睡眠EXP倍率:×${ex.val}</p>` : ''}${p && p.incenses && p.incenses.length ? `<p class="small">お香:${p.incenses.map(n => esc(incenseLabel(n))).join('・')}</p>` : ''}${p && p.note ? `<p class="small plan-note">計画メモ:${esc(p.note)}</p>` : ''}`; })()}
     ${(() => { const mn = Moon.markOf(d); return mn ? `<p class="small"><span class="moon-tag ${mn.phase}">${MOON_ICON[mn.phase]}${mn.mark}</span> ${MOON_NAME[mn.phase]}:${fmtDate(mn.center)} ${mn.time}(日本時間)${mn.exact ? '' : `。この日は${MOON_NAME[mn.phase]}の${d < mn.center ? '前日' : '翌日'}`}</p>` : ''; })()}
     ${eventListHtml(Events.byDate()[d] || [])}
     <div class="list">${items || '<p class="small muted">記録はありません。</p>'}</div>
@@ -1292,7 +1292,7 @@ function fmtWeekRange(ws, refYear) {
 
 // 過去に手入力したお香(定番以外)を新しい順に最大12件集める
 function recentCustomIncenses() {
-  const seen = new Set(INCENSE_PRESETS), out = [];
+  const seen = new Set([...INCENSE_PRESETS, 'かいふく']), out = [];
   const plans = (Store.get().weekPlans || []).slice().sort((a, b) => a.weekStart < b.weekStart ? 1 : -1);
   for (const p of plans) {
     if (!p.incenses) continue;
@@ -1503,7 +1503,7 @@ function openScheduleModal(initialWs, onChanged) {
       <div class="wc-pick-sec">
         <span class="small muted">定番のお香</span>
         <div class="wc-chip-grid">
-          ${INCENSE_PRESETS.map(name => `<button type="button" class="wc-chip-btn" data-pick-inc="${esc(name)}" aria-pressed="${cur === name}">${esc(name)}</button>`).join('')}
+          ${INCENSE_PRESETS.map(name => `<button type="button" class="wc-chip-btn inc-${incenseKind(name)}" data-pick-inc="${esc(name)}" aria-pressed="${incenseLabel(cur) === name}">${esc(name)}</button>`).join('')}
           <button type="button" class="wc-chip-btn ghost" data-pick-inc="" aria-pressed="${cur === ''}">なし</button>
         </div>
       </div>
@@ -1626,8 +1626,8 @@ function openScheduleModal(initialWs, onChanged) {
     for (let slot = 0; slot < INCENSE_SLOTS; slot++) {
       const cells = days.map(day => {
         const val = (wp.incenses && wp.incenses[day] && wp.incenses[day][slot]) || '';
-        return `<button type="button" class="wc-cell wc-inc ${val ? 'filled' : ''}" data-wc-inc="${day}" data-slot="${slot}" aria-label="${fmtDate(day)} お香${slot + 1}:${val || 'なし'}">
-          <span class="wc-inc-txt">${val ? esc(val) : '—'}</span>
+        return `<button type="button" class="wc-cell wc-inc ${val ? 'filled' : ''} ${incenseKind(val) ? 'inc-' + incenseKind(val) : ''}" data-wc-inc="${day}" data-slot="${slot}" aria-label="${fmtDate(day)} お香${slot + 1}:${val || 'なし'}">
+          <span class="wc-inc-txt">${val ? esc(incenseLabel(val)) : '—'}</span>
           <span class="wc-chev" aria-hidden="true"></span>
         </button>`;
       }).join('');
