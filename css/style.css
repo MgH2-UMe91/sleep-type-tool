@@ -23,18 +23,20 @@
   --wc-lbl-bg: #eef1fa;
   --wc-lbl-ink: #3a4ba3;
   --wc-cell-bg: #f4f6fc;
-  --wc-s15-bg: #fffdf2; --wc-s15-ink: #b08a00;
-  --wc-s2-bg: #fffae0; --wc-s2-ink: #a07c00;
-  --wc-s25-bg: #fff6cc; --wc-s25-ink: #8f6e00;
-  --wc-s3-bg: #fff0b0; --wc-s3-ink: #7a5e00;
-  --wc-e15-bg: #fff6f5; --wc-e15-ink: #d9473b;
-  --wc-e2-bg: #ffeeec; --wc-e2-ink: #c93a2e;
-  --wc-e3-bg: #ffe3e0; --wc-e3-ink: #b02c21;
-  --inc-luck-bg: #fffae0; --inc-luck-ink: #a07c00;
-  --inc-grow-bg: #fff1ef; --inc-grow-ink: #c93a2e;
-  --inc-focus-bg: #f0f6ff; --inc-focus-ink: #2f6fd0;
-  --inc-friend-bg: #fff2f8; --inc-friend-ink: #c93f86;
-  --inc-heal-bg: #f5fae8; --inc-heal-ink: #5f8a1a;
+  --wc-s15-bg: #fff8dc; --wc-s15-ink: #996c00;
+  --wc-s2-bg: #fff1b8; --wc-s2-ink: #8a5b00;
+  --wc-s25-bg: #ffe894; --wc-s25-ink: #7a4f00;
+  --wc-s3-bg: #ffde70; --wc-s3-ink: #6b4300;
+  --wc-e15-bg: #fff0f1; --wc-e15-ink: #c7384d;
+  --wc-e2-bg: #ffe4e6; --wc-e2-ink: #b8293d;
+  --wc-e3-bg: #ffc7ce; --wc-e3-ink: #941b2c;
+  --wc-e4-bg: #ffadb8; --wc-e4-ink: #7a1222;
+  --inc-luck-bg: #fff7d6; --inc-luck-ink: #8a5b00;
+  --inc-grow-bg: #ffecef; --inc-grow-ink: #b8293d;
+  --inc-focus-bg: #ebf5ff; --inc-focus-ink: #1d5bb8;
+  --inc-friend-bg: #fff0f7; --inc-friend-ink: #b52b70;
+  --inc-heal-bg: #ecfae8; --inc-heal-ink: #277320;
+  --inc-poke-bg: #eef0ff; --inc-poke-ink: #384494; --inc-poke-dot: #7c88eb;
   --drop: #d62f2f;
   --radius: 12px;
   --f-body: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
@@ -47,18 +49,20 @@
     --accent: #a2aef2; --accent-ink: #11131c; --accent-soft: #252b49; --auto-bg: #1c3427; --auto-ink: #8fe0b2;
     --drop: #ff6b6b; --warn: #f2a86c; --warn-soft: #3a2a1d; --err: #ff8a80; --err-soft: #3b1f1e; --ok: #74d39d;
     --wc-lbl-bg: #23283d; --wc-lbl-ink: #a2aef2; --wc-cell-bg: #222638;
-    --wc-s15-bg: #1e1c12; --wc-s15-ink: #d9bf55;
-    --wc-s2-bg: #252113; --wc-s2-ink: #e3c960;
-    --wc-s25-bg: #2c2714; --wc-s25-ink: #ecd26c;
-    --wc-s3-bg: #332d15; --wc-s3-ink: #f5db78;
-    --wc-e15-bg: #261a1a; --wc-e15-ink: #e8837a;
-    --wc-e2-bg: #2d1c1b; --wc-e2-ink: #ef8f86;
-    --wc-e3-bg: #351f1e; --wc-e3-ink: #f59a92;
-    --inc-luck-bg: #252113; --inc-luck-ink: #e3c960;
-    --inc-grow-bg: #2d1c1b; --inc-grow-ink: #ef8f86;
-    --inc-focus-bg: #16253a; --inc-focus-ink: #7fb8ff;
-    --inc-friend-bg: #2f1b28; --inc-friend-ink: #f58fbd;
-    --inc-heal-bg: #1f2a14; --inc-heal-ink: #a5d65c;
+    --wc-s15-bg: #2e2613; --wc-s15-ink: #f0ca5b;
+    --wc-s2-bg: #3b2f14; --wc-s2-ink: #ffd866;
+    --wc-s25-bg: #453614; --wc-s25-ink: #ffe07d;
+    --wc-s3-bg: #4f3c13; --wc-s3-ink: #ffe794;
+    --wc-e15-bg: #301b21; --wc-e15-ink: #f28392;
+    --wc-e2-bg: #3d1f26; --wc-e2-ink: #ff94a2;
+    --wc-e3-bg: #54242f; --wc-e3-ink: #ffb3bd;
+    --wc-e4-bg: #692837; --wc-e4-ink: #ffc9d0;
+    --inc-luck-bg: #332a15; --inc-luck-ink: #ffe17d;
+    --inc-grow-bg: #361e24; --inc-grow-ink: #ffa3b0;
+    --inc-focus-bg: #182b44; --inc-focus-ink: #94ccff;
+    --inc-friend-bg: #361e2e; --inc-friend-ink: #ffa3d4;
+    --inc-heal-bg: #1b331d; --inc-heal-ink: #9ee899;
+    --inc-poke-bg: #242844; --inc-poke-ink: #c2cbff; --inc-poke-dot: #8c98f8;
     color-scheme: dark;
   }
 }
@@ -67,18 +71,20 @@
   --accent: #a2aef2; --accent-ink: #11131c; --accent-soft: #252b49; --auto-bg: #1c3427; --auto-ink: #8fe0b2;
   --drop: #ff6b6b; --warn: #f2a86c; --warn-soft: #3a2a1d; --err: #ff8a80; --err-soft: #3b1f1e; --ok: #74d39d;
   --wc-lbl-bg: #23283d; --wc-lbl-ink: #a2aef2; --wc-cell-bg: #222638;
-  --wc-s15-bg: #1e1c12; --wc-s15-ink: #d9bf55;
-  --wc-s2-bg: #252113; --wc-s2-ink: #e3c960;
-  --wc-s25-bg: #2c2714; --wc-s25-ink: #ecd26c;
-  --wc-s3-bg: #332d15; --wc-s3-ink: #f5db78;
-  --wc-e15-bg: #261a1a; --wc-e15-ink: #e8837a;
-  --wc-e2-bg: #2d1c1b; --wc-e2-ink: #ef8f86;
-  --wc-e3-bg: #351f1e; --wc-e3-ink: #f59a92;
-  --inc-luck-bg: #252113; --inc-luck-ink: #e3c960;
-  --inc-grow-bg: #2d1c1b; --inc-grow-ink: #ef8f86;
-  --inc-focus-bg: #16253a; --inc-focus-ink: #7fb8ff;
-  --inc-friend-bg: #2f1b28; --inc-friend-ink: #f58fbd;
-  --inc-heal-bg: #1f2a14; --inc-heal-ink: #a5d65c;
+  --wc-s15-bg: #2e2613; --wc-s15-ink: #f0ca5b;
+  --wc-s2-bg: #3b2f14; --wc-s2-ink: #ffd866;
+  --wc-s25-bg: #453614; --wc-s25-ink: #ffe07d;
+  --wc-s3-bg: #4f3c13; --wc-s3-ink: #ffe794;
+  --wc-e15-bg: #301b21; --wc-e15-ink: #f28392;
+  --wc-e2-bg: #3d1f26; --wc-e2-ink: #ff94a2;
+  --wc-e3-bg: #54242f; --wc-e3-ink: #ffb3bd;
+  --wc-e4-bg: #692837; --wc-e4-ink: #ffc9d0;
+  --inc-luck-bg: #332a15; --inc-luck-ink: #ffe17d;
+  --inc-grow-bg: #361e24; --inc-grow-ink: #ffa3b0;
+  --inc-focus-bg: #182b44; --inc-focus-ink: #94ccff;
+  --inc-friend-bg: #361e2e; --inc-friend-ink: #ffa3d4;
+  --inc-heal-bg: #1b331d; --inc-heal-ink: #9ee899;
+  --inc-poke-bg: #242844; --inc-poke-ink: #c2cbff; --inc-poke-dot: #8c98f8;
   color-scheme: dark;
 }
 
@@ -335,7 +341,7 @@ dialog.wc-modal {
 }
 dialog.wc-modal::backdrop { background: rgba(0, 0, 0, .55); }
 .wc-card {
-  border-radius: 20px; padding: 16px 10px 14px; gap: 12px;
+  border-radius: 20px; padding: 16px 8px 14px; gap: 12px;
   box-shadow: none;
 }
 .wc-head { display: flex; align-items: center; gap: 10px; padding: 0 2px; }
@@ -375,20 +381,20 @@ dialog.wc-modal::backdrop { background: rgba(0, 0, 0, .55); }
 }
 /* 7日グリッド(左ラベル列 + 月〜日7列) */
 .wc-grid {
-  display: grid; grid-template-columns: 46px repeat(7, minmax(0, 1fr));
-  gap: 4px 3px; align-items: stretch;
+  display: grid; grid-template-columns: 36px repeat(7, minmax(0, 1fr));
+  gap: 4px 2px; align-items: stretch;
 }
 .wc-span7 { grid-column: 2 / -1; min-width: 0; }
 
 /* カレンダーと同じ週ヘッダー(曜日・日付マス・イベント横帯をマス内に重ねる) */
 .wc-cal-strip { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; }
-.wc-cal-wd, .wc-cal-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.wc-cal-wd, .wc-cal-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
 .wc-cal-wd span { text-align: center; font-size: .72rem; color: var(--muted); line-height: 1.2; }
 .wc-cal-wd .sat { color: #3a6fd8; }
 .wc-cal-wd .sun { color: #d14a3f; }
 .wc-cal-body { display: grid; --bh: 0px; }
 .wc-cal-body > .wc-cal-days { grid-column: 1; grid-row: 1; }
-.wc-cal-body > .wc-bars { grid-column: 1; grid-row: 1; align-self: end; position: relative; z-index: 2; pointer-events: none; margin: 0 0 4px; }
+.wc-cal-body > .wc-bars { grid-column: 1; grid-row: 1; align-self: end; position: relative; z-index: 2; pointer-events: none; margin: 0 0 4px; gap: 2px; }
 .wc-cal-day {
   appearance: none; font: inherit; color: var(--ink); position: relative;
   border: 1px solid var(--line); border-radius: 8px; background: var(--surface);
@@ -408,10 +414,10 @@ dialog.wc-modal::backdrop { background: rgba(0, 0, 0, .55); }
 
 .wc-rowlbl {
   display: flex; align-items: center; justify-content: center; text-align: center;
-  border-radius: 10px; background: var(--wc-lbl-bg); color: var(--wc-lbl-ink);
-  font-size: .7rem; font-weight: 700; line-height: 1.15; padding: 4px 2px;
+  border-radius: 8px; background: var(--wc-lbl-bg); color: var(--wc-lbl-ink);
+  font-size: .64rem; font-weight: 700; line-height: 1.12; padding: 3px 1px; letter-spacing: -.02em;
 }
-.wc-rowlbl-sm { font-size: .6rem; line-height: 1.12; }
+.wc-rowlbl-sm { font-size: .54rem; line-height: 1.08; letter-spacing: -.04em; }
 
 /* 行先・週の狙いプルダウン */
 .wc-field-wrap { position: relative; display: flex; align-items: center; }
@@ -451,39 +457,44 @@ dialog.wc-modal::backdrop { background: rgba(0, 0, 0, .55); }
 .wc-shard.s-3, .wc-shard.s-4 { background: var(--wc-s3-bg); color: var(--wc-s3-ink); }
 .wc-exp.e-1_5 { background: var(--wc-e15-bg); color: var(--wc-e15-ink); }
 .wc-exp.e-2, .wc-exp.e-2_5 { background: var(--wc-e2-bg); color: var(--wc-e2-ink); }
-.wc-exp.e-3, .wc-exp.e-4 { background: var(--wc-e3-bg); color: var(--wc-e3-ink); }
+.wc-exp.e-3 { background: var(--wc-e3-bg); color: var(--wc-e3-ink); }
+.wc-exp.e-4 { background: var(--wc-e4-bg); color: var(--wc-e4-ink); }
 
 .wc-inc {
-  min-height: 46px; border: 1px solid var(--line); background: var(--surface);
-  justify-content: space-between; padding: 4px 2px 5px; gap: 3px;
+  min-height: 50px; border: 1px solid var(--line); background: var(--surface);
+  justify-content: space-between; padding: 4px 2px 5px; gap: 2px; position: relative; overflow: hidden;
 }
-.wc-inc.filled { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.wc-inc.filled { border-color: transparent; justify-content: center; padding: 4px 1px; }
 .wc-inc-txt {
-  flex: 1; display: flex; align-items: center; justify-content: center;
-  font-size: .64rem; font-weight: 700; line-height: 1.15; text-align: center;
-  color: var(--muted); word-break: break-all; overflow-wrap: anywhere;
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  font-size: .62rem; font-weight: 800; line-height: 1.08; text-align: center;
+  color: var(--muted); word-break: break-all; overflow-wrap: anywhere; width: 100%;
 }
-.wc-inc.filled .wc-inc-txt { color: var(--ink); }
-.wc-inc.inc-luck { background: var(--inc-luck-bg); border-color: transparent; }
-.wc-inc.inc-grow { background: var(--inc-grow-bg); border-color: transparent; }
-.wc-inc.inc-focus { background: var(--inc-focus-bg); border-color: transparent; }
-.wc-inc.inc-friend { background: var(--inc-friend-bg); border-color: transparent; }
-.wc-inc.inc-heal { background: var(--inc-heal-bg); border-color: transparent; }
-.wc-inc.inc-luck .wc-inc-txt { color: var(--inc-luck-ink); }
-.wc-inc.inc-grow .wc-inc-txt { color: var(--inc-grow-ink); }
-.wc-inc.inc-focus .wc-inc-txt { color: var(--inc-focus-ink); }
-.wc-inc.inc-friend .wc-inc-txt { color: var(--inc-friend-ink); }
-.wc-inc.inc-heal .wc-inc-txt { color: var(--inc-heal-ink); }
-/* 色分けは「淡い地+色の縁」。倍率は ×1 以外、お香は色のついたものに縁を付ける(縁は文字色と同じ) */
-.wc-shard:not(.s-1), .wc-exp:not(.e-1) { box-shadow: inset 0 0 0 1.5px currentColor; }
-.wc-shard.is-over:not(.s-1), .wc-exp.is-over:not(.e-1) { box-shadow: inset 0 0 0 1.5px currentColor, inset 0 0 0 3.5px var(--accent); }
-.wc-inc[class*="inc-"] { box-shadow: inset 0 0 0 1.5px currentColor; }
-.wc-inc.inc-luck { color: var(--inc-luck-ink); } .wc-inc.inc-grow { color: var(--inc-grow-ink); } .wc-inc.inc-focus { color: var(--inc-focus-ink); }
-.wc-inc.inc-friend { color: var(--inc-friend-ink); } .wc-inc.inc-heal { color: var(--inc-heal-ink); }
+.wc-inc.filled .wc-inc-txt { color: inherit; }
+.wc-inc-txt.is-med { font-size: .56rem; letter-spacing: -.03em; line-height: 1.06; }
+.wc-inc-txt.is-long { font-size: .51rem; letter-spacing: -.04em; line-height: 1.05; }
+.wc-inc.inc-luck { background: var(--inc-luck-bg); color: var(--inc-luck-ink); }
+.wc-inc.inc-grow { background: var(--inc-grow-bg); color: var(--inc-grow-ink); }
+.wc-inc.inc-focus { background: var(--inc-focus-bg); color: var(--inc-focus-ink); }
+.wc-inc.inc-friend { background: var(--inc-friend-bg); color: var(--inc-friend-ink); }
+.wc-inc.inc-heal { background: var(--inc-heal-bg); color: var(--inc-heal-ink); }
+.wc-inc.inc-poke { background: var(--inc-poke-bg); color: var(--inc-poke-ink); }
+.wc-pot-svg { flex: none; display: block; }
+.wc-inc.pot-big { padding: 2px 1px; }
+.wc-inc.pot-big .wc-pot-svg { width: 92%; height: auto; max-height: 42px; }
+/* 切替用の控えスタイル(WC_INC_STYLE = 'softpoke' 時に使用) */
+.wc-inc.inc-poke-plain { padding: 7px 2px 4px; }
+.wc-inc.inc-poke-plain::before {
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  background: var(--inc-poke-dot); opacity: .75;
+}
+.wc-inc.inc-poke-plain .wc-inc-txt { font-size: .64rem; }
+.wc-inc.inc-poke-plain .wc-inc-txt.is-med { font-size: .59rem; }
+.wc-inc.inc-poke-plain .wc-inc-txt.is-long { font-size: .54rem; }
 .wc-chev {
   width: 5px; height: 5px; flex: none;
   border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted);
-  transform: rotate(45deg); margin-top: -2px; opacity: .75;
+  transform: rotate(45deg); margin-top: -2px; opacity: .55;
 }
 
 /* 狙い・倍率・お香ピッカーシート */
@@ -501,36 +512,40 @@ dialog.wc-modal::backdrop { background: rgba(0, 0, 0, .55); }
 .wc-pick-btn.s-3 { background: var(--wc-s3-bg); color: var(--wc-s3-ink); border-color: transparent; }
 .wc-pick-btn.e-1_5 { background: var(--wc-e15-bg); color: var(--wc-e15-ink); border-color: transparent; }
 .wc-pick-btn.e-2, .wc-pick-btn.e-2_5 { background: var(--wc-e2-bg); color: var(--wc-e2-ink); border-color: transparent; }
-.wc-pick-btn.e-3, .wc-pick-btn.e-4 { background: var(--wc-e3-bg); color: var(--wc-e3-ink); border-color: transparent; }
-.wc-pick-btn.s-1_5, .wc-pick-btn.s-2, .wc-pick-btn.s-2_5, .wc-pick-btn.s-3, .wc-pick-btn.e-1_5, .wc-pick-btn.e-2, .wc-pick-btn.e-2_5, .wc-pick-btn.e-3, .wc-pick-btn.e-4 { box-shadow: inset 0 0 0 1.5px currentColor; }
+.wc-pick-btn.e-3 { background: var(--wc-e3-bg); color: var(--wc-e3-ink); border-color: transparent; }
+.wc-pick-btn.e-4 { background: var(--wc-e4-bg); color: var(--wc-e4-ink); border-color: transparent; }
 .wc-pick-btn[aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: 1px; }
 
 .wc-chip-grid { display: flex; flex-wrap: wrap; gap: 6px; }
 .wc-chip-btn {
   appearance: none; font: inherit; font-size: .88rem; font-weight: 700;
-  min-height: 40px; padding: 6px 14px; border-radius: 999px;
+  min-height: 40px; padding: 6px 13px; border-radius: 999px;
   border: 1px solid var(--line); background: var(--surface-2); color: var(--ink);
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   cursor: pointer; touch-action: manipulation;
 }
 .wc-chip-btn.ghost { background: transparent; color: var(--muted); }
 .wc-chip-btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .wc-chip-btn[class*="inc-"][aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: 1px; }
-.wc-chip-btn[class*="inc-"] { box-shadow: inset 0 0 0 1.5px currentColor; }
 .wc-chip-btn.inc-luck { background: var(--inc-luck-bg); color: var(--inc-luck-ink); border-color: transparent; }
 .wc-chip-btn.inc-grow { background: var(--inc-grow-bg); color: var(--inc-grow-ink); border-color: transparent; }
 .wc-chip-btn.inc-focus { background: var(--inc-focus-bg); color: var(--inc-focus-ink); border-color: transparent; }
 .wc-chip-btn.inc-friend { background: var(--inc-friend-bg); color: var(--inc-friend-ink); border-color: transparent; }
 .wc-chip-btn.inc-heal { background: var(--inc-heal-bg); color: var(--inc-heal-ink); border-color: transparent; }
+.wc-chip-btn.inc-poke { background: var(--inc-poke-bg); color: var(--inc-poke-ink); border-color: transparent; }
 .wc-inc-form .row { flex-wrap: nowrap; }
 .wc-inc-form .btn { flex: none; }
 
 @media (min-width: 480px) {
-  .wc-card { padding: 18px 16px 16px; }
-  .wc-grid { grid-template-columns: 58px repeat(7, minmax(0, 1fr)); gap: 5px; }
-  .wc-cal-wd, .wc-cal-days, .wc-bars { gap: 3px 5px; }
-  .wc-rowlbl { font-size: .76rem; }
-  .wc-rowlbl-sm { font-size: .66rem; }
-  .wc-inc-txt { font-size: .74rem; }
+  .wc-card { padding: 18px 14px 16px; }
+  .wc-grid { grid-template-columns: 46px repeat(7, minmax(0, 1fr)); gap: 5px 4px; }
+  .wc-cal-wd, .wc-cal-days, .wc-bars { gap: 3px 4px; }
+  .wc-rowlbl { border-radius: 10px; font-size: .72rem; padding: 4px 2px; letter-spacing: 0; }
+  .wc-rowlbl-sm { font-size: .62rem; line-height: 1.12; letter-spacing: 0; }
+  .wc-inc-txt { font-size: .7rem; }
+  .wc-inc-txt.is-med { font-size: .64rem; }
+  .wc-inc-txt.is-long { font-size: .58rem; }
+  .wc-inc.pot-big .wc-pot-svg { max-height: 46px; }
   .wc-dayaim, .wc-shard, .wc-exp { font-size: .82rem; }
 }
 

@@ -1320,6 +1320,38 @@ function effectiveMult(kind, day) {
 }
 
 const WC_CAL_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg>';
+// 週間スケジュールのお香セル表示モード(後で切り替えたい場合はここを変えるだけ):
+// 'bigmix'  : 現行③ 定番5種は枠いっぱい大おこうSVG(文字なし) / ポケモン等は汎用ミニおこう＋名前
+// 'allpot'  : 案① 定番5種もポケモン等もミニおこう＋名前で統一
+// 'softpoke': 案② 定番5種はミニおこう＋名前 / ポケモン等はパステル地＋文字のみ
+// 比較用サンプルはリポジトリ外 docs/schedule-incense-samples.html にも保存
+const WC_INC_STYLE = 'bigmix';
+const WC_POT_COLORS = {
+  grow:   { body: '#f05252', dark: '#a61e1e', lid: '#fff2f2', vent: '#991b1b', steam: '#fca5a5' },
+  luck:   { body: '#fcd34d', dark: '#b47b00', lid: '#fffef0', vent: '#926000', steam: '#fde68a' },
+  heal:   { body: '#34d366', dark: '#15803d', lid: '#f0fff4', vent: '#166534', steam: '#86efac' },
+  focus:  { body: '#4aa3ff', dark: '#1d4ed8', lid: '#f0f7ff', vent: '#1e40af', steam: '#93c5fd' },
+  friend: { body: '#f472b6', dark: '#9d174d', lid: '#fff2f8', vent: '#831843', steam: '#f9a8d4' },
+  poke:   { body: '#8b95f6', dark: '#4650b8', lid: '#f5f6ff', vent: '#3f469e', steam: '#c7ccff' },
+};
+const WC_POT_EMBLEM = {
+  grow:   '<path d="M-4.6 3.0 L0 -0.6 L4.6 3.0 M-4.6 -0.2 L0 -3.8 L4.6 -0.2" fill="none" stroke="#fef08a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+  luck:   '<g fill="#23962e"><circle cx="-2.1" cy="-2.0" r="2.2"/><circle cx="2.1" cy="-2.0" r="2.2"/><circle cx="-2.1" cy="1.8" r="2.2"/><circle cx="2.1" cy="1.8" r="2.2"/><path d="M0 1.4 L-1.1 4.8" stroke="#23962e" stroke-width="1.6" stroke-linecap="round"/></g>',
+  heal:   '<path d="M0 -4.8 L1.3 -1.3 L4.8 0 L1.3 1.3 L0 4.8 L-1.3 1.3 L-4.8 0 L-1.3 -1.3 Z" fill="#ffffff"/>',
+  focus:  '<g stroke="#ffffff" stroke-width="1.8" fill="none" stroke-linecap="round"><circle cx="0" cy="0" r="3.1"/><path d="M0 -4.8 V-3.4 M0 3.4 V4.8 M-4.8 0 H-3.4 M3.4 0 H4.8"/></g>',
+  friend: '<path d="M0 4.3 C0 4.3 -4.8 1.2 -4.8 -1.5 C-4.8 -3.1 -3.6 -4.2 -2.1 -4.2 C-1.1 -4.2 -0.3 -3.6 0 -2.8 C0.3 -3.6 1.1 -4.2 2.1 -4.2 C3.6 -4.2 4.8 -3.1 4.8 -1.5 C4.8 1.2 0 4.3 0 4.3 Z" fill="#ffffff"/>',
+  poke:   '<path d="M0 -4.7 L1.4 -1.6 L4.7 -1.2 L2.2 1.1 L2.9 4.4 L0 2.7 L-2.9 4.4 L-2.2 1.1 L-4.7 -1.2 L-1.4 -1.6 Z" fill="#ffffff"/>',
+};
+function incensePotSvg(kind, w = 20, h = 18) {
+  const c = WC_POT_COLORS[kind];
+  if (!c) return '';
+  return `<svg class="wc-pot-svg" viewBox="0 0 36 32" width="${w}" height="${h}" aria-hidden="true">` +
+    `<path d="M13.5 5.8 Q18 1.2 22.5 5.8" fill="none" stroke="${c.steam}" stroke-width="2.4" stroke-linecap="round" opacity="0.72"/>` +
+    `<rect x="2" y="6.8" width="32" height="23.2" rx="9" fill="${c.body}" stroke="${c.dark}" stroke-width="1.5"/>` +
+    `<path d="M3.2 13.5 C3.2 9.4 6.5 7.6 10.5 7.6 H25.5 C29.5 7.6 32.8 9.4 32.8 13.5 C32.8 15.2 28.5 16 18 16 C7.5 16 3.2 15.2 3.2 13.5 Z" fill="${c.lid}"/>` +
+    `<ellipse cx="18" cy="11.4" rx="4.6" ry="1.6" fill="${c.vent}" opacity="0.6"/>` +
+    `<g transform="translate(18,22.8) scale(1.08)">${WC_POT_EMBLEM[kind] || ''}</g></svg>`;
+}
 let scheduleModalClose = null; // 画面遷移時に開いている週間スケジュールモーダルを閉じる用
 
 function openScheduleModal(initialWs, onChanged) {
@@ -1502,13 +1534,13 @@ function openScheduleModal(initialWs, onChanged) {
       <div class="wc-pick-sec">
         <span class="small muted">定番のお香</span>
         <div class="wc-chip-grid">
-          ${INCENSE_PRESETS.map(name => `<button type="button" class="wc-chip-btn inc-${incenseKind(name)}" data-pick-inc="${esc(name)}" aria-pressed="${incenseLabel(cur) === name}">${esc(name)}</button>`).join('')}
+          ${INCENSE_PRESETS.map(name => `<button type="button" class="wc-chip-btn inc-${incenseKind(name)}" data-pick-inc="${esc(name)}" aria-pressed="${incenseLabel(cur) === name}">${incensePotSvg(incenseKind(name), 20, 18)}<span>${esc(name)}</span></button>`).join('')}
           <button type="button" class="wc-chip-btn ghost" data-pick-inc="" aria-pressed="${cur === ''}">なし</button>
         </div>
       </div>
       ${recents.length ? `<div class="wc-pick-sec">
         <span class="small muted">最近使ったお香</span>
-        <div class="wc-chip-grid">${recents.map(name => `<button type="button" class="wc-chip-btn" data-pick-inc="${esc(name)}" aria-pressed="${cur === name}">${esc(name)}</button>`).join('')}</div>
+        <div class="wc-chip-grid">${recents.map(name => `<button type="button" class="wc-chip-btn inc-poke" data-pick-inc="${esc(name)}" aria-pressed="${cur === name}">${incensePotSvg('poke', 19, 17)}<span>${esc(name)}</span></button>`).join('')}</div>
       </div>` : ''}
       <form class="wc-inc-form" data-inc-form>
         <label class="f">自由入力(ポケモン名など)<div class="row"><input type="text" name="inc" maxlength="${INCENSE_MAX}" autocomplete="off" enterkeyhint="done" placeholder="例: デデンネ" value="${esc(cur)}"><button type="submit" class="btn small">決定</button></div></label>
@@ -1621,15 +1653,42 @@ function openScheduleModal(initialWs, onChanged) {
       return `<button type="button" class="wc-cell wc-exp e-${mk} ${manual ? 'is-over' : ''} num" data-wc-exp="${day}" aria-label="${fmtDate(day)}の睡眠EXP倍率 ×${m}${manual ? '(手動設定)' : ''}">×${m}</button>`;
     }).join('');
 
-    let incenseRows = '';
-    for (let slot = 0; slot < INCENSE_SLOTS; slot++) {
-      const cells = days.map(day => {
-        const val = (wp.incenses && wp.incenses[day] && wp.incenses[day][slot]) || '';
-        return `<button type="button" class="wc-cell wc-inc ${val ? 'filled' : ''} ${incenseKind(val) ? 'inc-' + incenseKind(val) : ''}" data-wc-inc="${day}" data-slot="${slot}" aria-label="${fmtDate(day)} お香${slot + 1}:${esc(val ? incenseLabel(val) : 'なし')}">
-          <span class="wc-inc-txt">${val ? esc(incenseLabel(val)) : '—'}</span>
+    const renderIncenseCell = (day, slot, val) => {
+      const label = val ? incenseLabel(val) : '';
+      const aria = `${fmtDate(day)} お香${slot + 1}:${label || 'なし'}`;
+      if (!val) {
+        return `<button type="button" class="wc-cell wc-inc" data-wc-inc="${day}" data-slot="${slot}" aria-label="${esc(aria)}">
+          <span class="wc-inc-txt">—</span>
           <span class="wc-chev" aria-hidden="true"></span>
         </button>`;
-      }).join('');
+      }
+      const kind = incenseKind(val);
+      const title = ` title="${esc(label)}のおこう"`;
+      if (kind) {
+        if (WC_INC_STYLE === 'bigmix') {
+          return `<button type="button" class="wc-cell wc-inc filled pot-big inc-${kind}" data-wc-inc="${day}" data-slot="${slot}" aria-label="${esc(aria)}"${title}>
+            <span class="wc-inc-txt">${incensePotSvg(kind, 38, 35)}</span>
+          </button>`;
+        }
+        return `<button type="button" class="wc-cell wc-inc filled inc-${kind}" data-wc-inc="${day}" data-slot="${slot}" aria-label="${esc(aria)}"${title}>
+          <span class="wc-inc-txt">${incensePotSvg(kind, 20, 18)}<span>${esc(label)}</span></span>
+        </button>`;
+      }
+      const len = [...label].length;
+      const lc = len >= 7 ? ' is-long' : len >= 5 ? ' is-med' : '';
+      if (WC_INC_STYLE === 'softpoke') {
+        return `<button type="button" class="wc-cell wc-inc filled inc-poke inc-poke-plain" data-wc-inc="${day}" data-slot="${slot}" aria-label="${esc(aria)}"${title}>
+          <span class="wc-inc-txt${lc}"><span>${esc(label)}</span></span>
+        </button>`;
+      }
+      const [pw, ph] = len >= 7 ? [17, 15] : [19, 17];
+      return `<button type="button" class="wc-cell wc-inc filled inc-poke" data-wc-inc="${day}" data-slot="${slot}" aria-label="${esc(aria)}"${title}>
+        <span class="wc-inc-txt${lc}">${incensePotSvg('poke', pw, ph)}<span>${esc(label)}</span></span>
+      </button>`;
+    };
+    let incenseRows = '';
+    for (let slot = 0; slot < INCENSE_SLOTS; slot++) {
+      const cells = days.map(day => renderIncenseCell(day, slot, (wp.incenses && wp.incenses[day] && wp.incenses[day][slot]) || '')).join('');
       incenseRows += `<div class="wc-rowlbl">お香${slot + 1}</div>${cells}`;
     }
 
