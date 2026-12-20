@@ -39,8 +39,8 @@
   --inc-poke-bg: #eef0ff; --inc-poke-ink: #384494; --inc-poke-dot: #7c88eb;
   --ev-bg: #f0edff; --ev-ink: #3e338c; --ev-bd: #b7aaf2;
   --yami-bg: #fff0e8; --yami-ink: #9c3810; --yami-bd: #f5aa86;
-  --gsd-bg: #fff8db; --gsd-ink: #825600; --gsd-bd: #e0b234;
-  --nmd-bg: #eff2f8; --nmd-ink: #3a4566; --nmd-bd: #9aa7c4;
+  --gsd-bg: var(--surface); --gsd-ink: var(--ink); --gsd-bd: #e0b234;
+  --nmd-bg: var(--surface); --nmd-ink: var(--ink); --nmd-bd: #9aa7c4;
   --drop: #d62f2f;
   --radius: 12px;
   --f-body: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
@@ -69,8 +69,8 @@
     --inc-poke-bg: #242844; --inc-poke-ink: #c2cbff; --inc-poke-dot: #8c98f8;
     --ev-bg: #272245; --ev-ink: #d7ceff; --ev-bd: #6c5ec7;
     --yami-bg: #3b221a; --yami-ink: #ffc4a8; --yami-bd: #b56042;
-    --gsd-bg: #332913; --gsd-ink: #ffe17d; --gsd-bd: #b58c24;
-    --nmd-bg: #22283a; --nmd-ink: #c7d0e8; --nmd-bd: #5e6d8f;
+    --gsd-bg: var(--surface); --gsd-ink: var(--ink); --gsd-bd: #b58c24;
+    --nmd-bg: var(--surface); --nmd-ink: var(--ink); --nmd-bd: #5e6d8f;
     color-scheme: dark;
   }
 }
@@ -95,8 +95,8 @@
   --inc-poke-bg: #242844; --inc-poke-ink: #c2cbff; --inc-poke-dot: #8c98f8;
   --ev-bg: #272245; --ev-ink: #d7ceff; --ev-bd: #6c5ec7;
   --yami-bg: #3b221a; --yami-ink: #ffc4a8; --yami-bd: #b56042;
-  --gsd-bg: #332913; --gsd-ink: #ffe17d; --gsd-bd: #b58c24;
-  --nmd-bg: #22283a; --nmd-ink: #c7d0e8; --nmd-bd: #5e6d8f;
+  --gsd-bg: var(--surface); --gsd-ink: var(--ink); --gsd-bd: #b58c24;
+  --nmd-bg: var(--surface); --nmd-ink: var(--ink); --nmd-bd: #5e6d8f;
   color-scheme: dark;
 }
 
