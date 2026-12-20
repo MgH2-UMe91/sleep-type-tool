@@ -103,9 +103,19 @@ function applyTheme() {
 const APP_NAME = '睡眠タイプ予報';
 const FOR_GAME = 'ポケモンスリープ';
 const FULL_NAME = `${APP_NAME} for ${FOR_GAME}`;
-// 公式イベントの typeFree(どのタイプのポケモンも出る)の呼び名。内部のデータ名は typeFree のまま
-const YAMI = '【闇鍋】';
+// 公式イベントの typeFree(どのタイプのポケモンも出る)の呼び名と3色リングバッジ(アプリアイコンの🌙抜き)。内部のデータ名は typeFree のまま
+const YAMI = '全タイプ';
 const YAMI_NOTE = 'どのタイプのポケモンも出る';
+function allTypeSvg(size = 15.5, cls = 'alltype-ic') {
+  return `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">` +
+    '<circle cx="12" cy="12" r="11.6" fill="#1a1d2e"/>' +
+    '<g fill="none" stroke-width="3.9">' +
+    '<circle cx="12" cy="12" r="7.8" stroke="#ffeb6e" stroke-dasharray="13.8 35.2" transform="rotate(-86 12 12)"/>' +
+    '<circle cx="12" cy="12" r="7.8" stroke="#85fbff" stroke-dasharray="13.8 35.2" transform="rotate(34 12 12)"/>' +
+    '<circle cx="12" cy="12" r="7.8" stroke="#479eff" stroke-dasharray="13.8 35.2" transform="rotate(154 12 12)"/>' +
+    '</g></svg>';
+}
+const WC_SIDE_CAL_SVG = '<svg class="wk-empty-ic" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';
 const TITLES = { home: APP_NAME, bedding: '今夜の寝具', input: '入力', bulk: '入力', calendar: 'カレンダー', stats: '統計', data: 'データ管理', about: 'このアプリについて', menu: 'メニュー', events: 'イベント' };
 // 入力画面(input・bulk)は下のタブに無い(＋ボタンから入る)ので、どのタブも選択表示にしない
 const TAB_OF = { data: 'menu', about: 'menu', events: 'menu' };
@@ -929,17 +939,6 @@ function viewCalendar(root, id, q) {
   const byDate = {};
   recs.forEach(r => (byDate[r.date] = byDate[r.date] || []).push(r));
   const evByDate = Events.byDate(); // 公式イベント(日付の切り替わりは午前4時)
-  // 週をまたぐイベントは、期間の日がいちばん多く入る「週×月」の行にだけ帯を出す(同じ数なら早いほう)。
-  // 例:日曜に始まって月〜火に続くイベントは、日曜1日だけの週ではなく次の週に出す
-  const slotOf = {};
-  for (const e of Events.list()) {
-    if (!e.from) continue;
-    const cnt = {};
-    for (let x = e.from, n = 0; x <= e.to && n < 62; x = addDays(x, 1), n++) { const k = mondayOf(x) + '|' + ymOf(x); cnt[k] = (cnt[k] || 0) + 1; }
-    // 同じ日数なら、その週の中で早い曜日から始まる(帯を右へ伸ばせる)ほう。日曜1日だけの側は選ばれにくい
-    const startCol = k => { const [ws, ym] = k.split('|'); let x = e.from > ws ? e.from : ws; if (ymOf(x) < ym) x = ym + '-01'; return daysBetween(ws, x); };
-    slotOf[e.id] = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a] || startCol(a) - startCol(b) || (a < b ? -1 : 1))[0];
-  }
   // 公式の NMD・GSD イベントと重なる月相の期間は、●NMD/🌕GSD の札を出さない(回数つきの公式の表記だけにする)
   const moonKindOf = e => /ニュームーンデー/.test(e.title) ? 'new' : /グッドスリープデー/.test(e.title) ? 'full' : null;
   const officialMoon = Events.list().filter(e => e.from && e.to && moonKindOf(e));
@@ -986,21 +985,19 @@ function viewCalendar(root, id, q) {
         const aim = aimOf(day);
         const evs = evByDate[day] || [];
         const mn = Moon.markOf(day);
-        cells += `<button type="button" class="day ${day === today ? 'today' : ''} ${day === (calCursor || today) ? 'cursor' : ''} ${day === dropDay ? 'drop' : ''} ${aim ? 'aim k-' + aim : ''}" data-d="${day}"
+        cells += `<button type="button" class="day ${i === 5 ? 'is-sat' : i === 6 ? 'is-sun' : ''} ${day === today ? 'today' : ''} ${day === (calCursor || today) ? 'cursor' : ''} ${day === dropDay ? 'drop' : ''} ${aim ? 'aim k-' + aim : ''}" data-d="${day}"
           aria-label="${fmtDateLong(day)}${rs.length ? ' ' + rs.map(r => TYPE_LABEL[r.type]).join('・') : ' 記録なし'}${aim ? ' 狙い' + TARGET_LABEL[aim] : ''}${day === dropDay ? ' 今日、直近30の窓から抜けた日' : ''}${evs.length ? ' イベント ' + esc(evs.map(e => Events.displayTitle(e.title)).join('、')) : ''}${mn ? ` ${mn.mark}(${MOON_NAME[mn.phase]}${mn.exact ? 'の日' : 'の前後'})` : ''}">
-          <span class="dline"><span class="d">${Number(day.slice(8))}</span>${aim ? `<span class="aimk" aria-hidden="true">${AIM_CH[aim]}狙</span>` : ''}</span>
+          <span class="dline"><span class="d">${Number(day.slice(8))}</span></span>
           ${rs.map(r => `<span class="tl ${r.type ? 't-' + r.type : 't-empty'}">${SHORT[r.type]}</span>${r.excluded ? '<span class="exm">集計外</span>' : ''}`).join('')}
         </button>`;
       }
-      // この週(この月の分)に開催中のイベント名を短くして並べる
+      // この週(この月の分)に開催中のイベント名を短くして並べる(2週開催や月またぎのイベントも、開催中の各週すべてに帯を出す。1列だけに切れた断片は layoutBars で省く)
       const wfrom = ymOf(ws) === ym ? ws : first, wto = ymOf(addDays(ws, 6)) === ym ? addDays(ws, 6) : addDays(addMonths(ym, 1) + '-01', -1);
-      // イベントの帯は、期間の日がいちばん多く入る週の行にだけ出す(ほかの週では繰り返さない。開催中の日はマスの下の線で分かる)。
-      // NMD・GSD のイベントだけは、期間の日が1日でも入る週すべてに出す
       const wevs = [];
       for (let i = 0; i < 7; i++) {
         const day = addDays(ws, i);
         if (ymOf(day) !== ym) continue;
-        for (const e of evByDate[day] || []) if (!wevs.includes(e) && (Events.isMoonDay(e) || slotOf[e.id] === ws + '|' + ym)) wevs.push(e);
+        for (const e of evByDate[day] || []) if (!wevs.includes(e)) wevs.push(e);
       }
       // 帯はその週の開始日の列から(終了日の列まで)。段への詰め方と、文字が収まらないときの伸ばし方は layoutBars() が決める
       const col = day => daysBetween(ws, day) + 1;
@@ -1008,10 +1005,10 @@ function viewCalendar(root, id, q) {
       const bars = [];
       for (const e of wevs) {
         const [a, b] = clip(e.from, e.to);
-        const yami = Events.isYami(e), md = Events.isMoonDay(e);
+        const yami = Events.isYami(e), md = Events.isMoonDay(e), mk = md ? moonKindOf(e) : '';
         const name = Events.displayTitle(e.title).replace(/^【[^】]*】\s*/, '').replace(/[「」]/g, '');
-        bars.push(`<button type="button" class="bar ev-bar ${yami ? 'free' : ''} ${md ? 'moon-ev' : ''}" data-s="${col(a)}" data-e="${col(b)}"${md ? ` data-fixed="1" data-short="${/グッドスリープデー/.test(e.title) ? 'GSD' : 'NMD'}"` : ''}
-          data-full="${esc(Events.displayTitle(e.title))}${yami ? `(${YAMI}:${YAMI_NOTE}イベント)` : ''}" data-period="${esc(Events.periodLabel(e))}">${yami ? `<b>${YAMI}</b>` : ''}${md ? moonIconOf(e) : ''}${esc(name)}</button>`);
+        bars.push(`<button type="button" class="bar ev-bar ${yami ? 'free' : ''} ${md ? 'moon-ev ' + mk : ''}" data-s="${col(a)}" data-e="${col(b)}"${md ? ` data-fixed="1" data-short="${mk === 'full' ? 'GSD' : 'NMD'}"` : ''}
+          data-full="${esc(Events.displayTitle(e.title))}${yami ? `(${YAMI}:${YAMI_NOTE}イベント)` : ''}" data-period="${esc(Events.periodLabel(e))}">${yami ? allTypeSvg(15.5) : ''}${md ? moonIconOf(e) : ''}${esc(name)}</button>`);
       }
       // GSD/NMD:その日の列の真上だけに短い札(日付の範囲は書かない)。列の位置は動かさない。
       // 期間の日が1日でも入る週すべてに出す。公式のイベントがあれば出さない(回数つきの公式の帯が代わりに出る)
@@ -1024,17 +1021,24 @@ function viewCalendar(root, id, q) {
       // 左端が週の列、その右に7日のマス、マスの下に帯(GSD・NMD の段、その下にイベント)
       const wa = weekAim(ws), pf = planField(ws);
       html += `<div class="cal-week">
-        <button type="button" class="wk-side ${wa ? 'k-' + wa : ''}" data-ws="${ws}" aria-label="${esc(sideLabel(ws))}">${pf ? pf.emoji : ''}</button>
+        <button type="button" class="wk-side ${wa ? 'k-' + wa : ''}" data-ws="${ws}" aria-label="${esc(sideLabel(ws))}">${pf ? pf.emoji : WC_SIDE_CAL_SVG}</button>
         <div class="cal-days">${cells}</div>
-        ${bars.length ? `<div class="wk-bars">${bars.join('')}</div>` : ''}</div>`;
+        ${bars.length ? `<div class="wk-bars" data-max="${col(wto)}">${bars.join('')}</div>` : ''}</div>`;
     }
     return html + '</section>';
   }
   const range = (a, b) => { const out = []; for (let ym = a; ym <= b; ym = addMonths(ym, 1)) out.push(ym); return out; };
 
   root.innerHTML = `
-    <p class="small muted">色と文字=表示タイプ(なし/うと/すや/ぐっ) · 色の帯=狙う週(札を押すと週間スケジュール) · 狙○=日ごとの狙い · 紫の線=イベント · 赤枠=今日、直近30の窓から抜けた日(数え方はメニューで変えられます)</p>
-    <p class="small muted">🌕GSD=満月の前後(満月の日と前後1日の計3日)、●NMD=新月の前後(新月の日と前後1日の計3日)。${YAMI}=${YAMI_NOTE}イベント</p>
+    <div class="cal-legend">
+      <span><i class="lg-dot" style="background:var(--t-uto)"></i>うと</span>
+      <span><i class="lg-dot" style="background:var(--t-suya)"></i>すや</span>
+      <span><i class="lg-dot" style="background:var(--t-gus)"></i>ぐっ</span>
+      <span>${allTypeSvg(14, 'alltype-tag-ic')}${YAMI}(全種出現)</span>
+      <span>${MOON_ICON.full}GSD / ●NMD</span>
+      <span><i class="lg-drop"></i>窓から抜けた日</span>
+      <span>左端→週間スケジュール</span>
+    </div>
     <div id="calTop" class="small muted cal-more"></div>
     <div id="calList">${range(from, lastMonth).map(monthHtml).join('')}</div>
     <p class="small muted" style="text-align:center">${Number(lastMonth.slice(0, 4))}年${Number(lastMonth.slice(5))}月まで表示しています</p>
@@ -1069,15 +1073,16 @@ function viewCalendar(root, id, q) {
         if (el.scrollWidth > el.clientWidth + 1 && el.dataset.short) { el.textContent = el.dataset.short; el.classList.add('short'); }
       }
       const base = mrows.length;
+      const maxCol = Number(box.dataset.max) || 7;
       for (const el of items.filter(x => !x.dataset.fixed)) {
         el.style.gridColumn = '1 / 2';
         const need = colsFor(el.scrollWidth + 1); // 文字に必要な列数
         const s = Number(el.dataset.s), e = Number(el.dataset.e);
-        // イベントの期間内(開始列〜終了列)の空きを探す
+        // イベントの期間内(開始列〜終了列)の空きを探す(月末の空白列にはみ出さないよう maxCol で止める)
         const fit = r => {
           for (let c = s; c <= e; c++) {
-            const end = Math.min(7, Math.max(e, c + need - 1));
-            if (c + need - 1 <= 7 && free(r, c, end)) return [r, c, end];
+            const end = Math.min(maxCol, Math.max(e, c + need - 1));
+            if (c + need - 1 <= maxCol && free(r, c, end)) return [r, c, end];
           }
           return null;
         };
@@ -1086,14 +1091,14 @@ function viewCalendar(root, id, q) {
           for (let c = s; c <= e; c++) {
             if (!free(0, c, c)) continue;
             let end = c;
-            while (end < 7 && free(0, end + 1, end + 1)) end++;
+            while (end < maxCol && free(0, end + 1, end + 1)) end++;
             if (end > c) return [0, c, end];
           }
           return null;
         };
         let spot = rows.length ? fit(0) || squeeze() : null;
         for (let r = 1; r < rows.length && !spot; r++) spot = fit(r);
-        if (!spot) spot = [rows.length, s, Math.min(7, Math.max(e, s + need - 1))]; // 新しい段
+        if (!spot) spot = [rows.length, s, Math.min(maxCol, Math.max(e, s + need - 1))]; // 新しい段
         // 1列ぶんの幅にしかならないイベントの帯(日曜だけに切れた断片など)は描かない。日の詳細・ホーム・狙い設定には出る
         if (spot[1] === spot[2] && el.classList.contains('ev-bar') && !el.classList.contains('moon-ev')) { el.remove(); continue; }
         take(...spot);
@@ -1172,21 +1177,18 @@ function viewCalendar(root, id, q) {
     body.innerHTML = calDetailHtml(day, rs);
     for (const el of $$('details.rec-about', body)) el.open = opened.includes(el.dataset.rec);
   });
-  // 週間スケジュールを閉じたあと、カレンダーのマスの狙い色・印と週頭の絵文字・色をまとめて更新する
+  // 週間スケジュールを閉じたあと、カレンダーのマスの狙い色と週頭の絵文字・色をまとめて更新する
   const refreshCalSchedule = () => {
     for (const cell of $$('button.day', list)) {
       const day = cell.dataset.d, aim = aimOf(day);
       cell.classList.remove('aim', 'k-uto', 'k-suya', 'k-gus');
       if (aim) cell.classList.add('aim', 'k-' + aim);
-      const dl = $('.dline', cell), mk = $('.aimk', cell);
-      if (mk) mk.remove();
-      if (aim) dl.insertAdjacentHTML('beforeend', `<span class="aimk" aria-hidden="true">${AIM_CH[aim]}狙</span>`);
     }
     for (const el of $$('button.wk-side', list)) {
       const ws = el.dataset.ws, wa = weekAim(ws), f = planField(ws);
       el.classList.remove('k-uto', 'k-suya', 'k-gus');
       if (wa) el.classList.add('k-' + wa);
-      el.textContent = f ? f.emoji : '';
+      el.innerHTML = f ? f.emoji : WC_SIDE_CAL_SVG;
       el.setAttribute('aria-label', sideLabel(ws));
     }
   };
@@ -1370,7 +1372,7 @@ function openScheduleModal(initialWs, onChanged) {
 
   const markChanged = () => { changed = true; };
 
-  function openSheet(id, html, bind) {
+  function openSheet(id, html, bind, afterOpen) {
     if (activeDlg && activeDlg.isConnected) { if (activeDlg.open) activeDlg.close(); activeDlg.remove(); }
     const dlg = document.createElement('dialog');
     dlg.className = 'sheet wc-sheet';
@@ -1387,6 +1389,7 @@ function openScheduleModal(initialWs, onChanged) {
     bind(dlg, closeDlg);
     document.body.append(dlg);
     showDialog(dlg, $('h2', dlg));
+    if (afterOpen) afterOpen(dlg);
   }
 
   function openDayAimPicker(day, ws) {
@@ -1513,7 +1516,11 @@ function openScheduleModal(initialWs, onChanged) {
     const wp = Store.weekPlan(ws);
     const curArr = (wp && wp.incenses && wp.incenses[day]) ? wp.incenses[day].slice() : ['', '', ''];
     const cur = curArr[slot] || '';
-    const recents = recentCustomIncenses();
+    let recents = recentCustomIncenses();
+    // 今選んでいるポケモン名が履歴にあれば先頭に寄せて、2行上限から溢れないようにする
+    if (cur && !incenseKind(cur) && recents.includes(cur)) {
+      recents = [cur, ...recents.filter(n => n !== cur)];
+    }
     const saveInc = val => {
       const clean = String(val || '').trim().slice(0, INCENSE_MAX);
       const prev = (Store.weekPlan(ws) || {}).incenses || {};
@@ -1525,22 +1532,24 @@ function openScheduleModal(initialWs, onChanged) {
       try {
         Store.updateWeekPlan(ws, { incenses: next });
         markChanged();
-        toast(clean ? `${fmtDate(day)}のお香${slot + 1}を「${clean}」にしました` : `${fmtDate(day)}のお香${slot + 1}をクリアしました`);
+        toast(clean ? `${fmtDate(day)}のお香${slot + 1}を「${clean}」にしました` : `${fmtDate(day)}のお香${slot + 1}を外しました`);
         return true;
       } catch (err) { toast('保存できませんでした'); return false; }
     };
     openSheet('incenseSheet', `
-      <h2>${fmtDate(day)} お香${slot + 1}</h2>
+      <div class="wc-sheet-head">
+        <h2>${fmtDate(day)} お香${slot + 1}</h2>
+        <button type="button" class="wc-clear-btn" data-pick-inc="" ${cur ? '' : 'disabled'}>外す</button>
+      </div>
       <div class="wc-pick-sec">
         <span class="small muted">定番のお香</span>
         <div class="wc-chip-grid">
           ${INCENSE_PRESETS.map(name => `<button type="button" class="wc-chip-btn inc-${incenseKind(name)}" data-pick-inc="${esc(name)}" aria-pressed="${incenseLabel(cur) === name}">${incensePotSvg(incenseKind(name), 20, 18)}<span>${esc(name)}</span></button>`).join('')}
-          <button type="button" class="wc-chip-btn ghost" data-pick-inc="" aria-pressed="${cur === ''}">なし</button>
         </div>
       </div>
       ${recents.length ? `<div class="wc-pick-sec">
         <span class="small muted">最近使ったお香</span>
-        <div class="wc-chip-grid">${recents.map(name => `<button type="button" class="wc-chip-btn inc-poke" data-pick-inc="${esc(name)}" aria-pressed="${cur === name}">${incensePotSvg('poke', 19, 17)}<span>${esc(name)}</span></button>`).join('')}</div>
+        <div class="wc-chip-grid" data-recent-grid>${recents.map(name => `<button type="button" class="wc-chip-btn inc-poke" data-pick-inc="${esc(name)}" aria-pressed="${cur === name}">${incensePotSvg('poke', 19, 17)}<span>${esc(name)}</span></button>`).join('')}</div>
       </div>` : ''}
       <form class="wc-inc-form" data-inc-form>
         <label class="f">自由入力(ポケモン名など)<div class="row"><input type="text" name="inc" maxlength="${INCENSE_MAX}" autocomplete="off" enterkeyhint="done" placeholder="例: デデンネ" value="${esc(cur)}"><button type="submit" class="btn small">決定</button></div></label>
@@ -1548,13 +1557,23 @@ function openScheduleModal(initialWs, onChanged) {
       <button type="button" class="btn ghost block" data-close>閉じる</button>`, (dlg, closeDlg) => {
       dlg.addEventListener('click', e => {
         if (e.target.closest('[data-close]')) { closeDlg(); return; }
-        const b = e.target.closest('[data-pick-inc]'); if (!b) return;
+        const b = e.target.closest('[data-pick-inc]'); if (!b || b.disabled) return;
         if (saveInc(b.dataset.pickInc)) { closeDlg(); render(); }
       });
       $('[data-inc-form]', dlg).addEventListener('submit', e => {
         e.preventDefault();
         if (saveInc(e.target.inc.value)) { closeDlg(); render(); }
       });
+    }, dlg => {
+      // 最近使ったお香は2行分までに収める(3行目以降のチップを外す)
+      const grid = $('[data-recent-grid]', dlg);
+      if (!grid) return;
+      const tops = [];
+      for (const chip of [...$$('.wc-chip-btn', grid)]) {
+        const top = Math.round(chip.offsetTop);
+        if (!tops.some(t => Math.abs(t - top) <= 4)) tops.push(top);
+        if (tops.length > 2) chip.remove();
+      }
     });
   }
 
@@ -1590,11 +1609,11 @@ function openScheduleModal(initialWs, onChanged) {
     }
     for (const e of wevs) {
       const [a, b] = clip(e.from, e.to);
-      const yami = Events.isYami(e), md = Events.isMoonDay(e);
+      const yami = Events.isYami(e), md = Events.isMoonDay(e), mk = md ? (/グッドスリープデー/.test(e.title) ? 'full' : 'new') : '';
       const name = Events.displayTitle(e.title).replace(/^【[^】]*】\s*/, '').replace(/[「」]/g, '');
       const detail = [Events.displayTitle(e.title), Events.periodLabel(e), yami ? `${YAMI}(${YAMI_NOTE})` : '', e.boostTypes.length ? `${e.boostTypes.map(k => TYPE_LABEL[k]).join('・')}が有利` : ''].filter(Boolean).join('\n');
-      (md ? moonBars : evBars).push(`<button type="button" class="bar ev-bar ${yami ? 'free' : ''} ${md ? 'moon-ev' : ''}" style="grid-column:${colOf(a)}/${colOf(b) + 1}"${md ? ` data-short="${/グッドスリープデー/.test(e.title) ? 'GSD' : 'NMD'}"` : ''}
-        data-ev-detail="${esc(detail)}">${yami ? `<b>${YAMI}</b>` : ''}${md ? moonIconOf(e) : ''}${esc(name)}</button>`);
+      (md ? moonBars : evBars).push(`<button type="button" class="bar ev-bar ${yami ? 'free' : ''} ${md ? 'moon-ev ' + mk : ''}" style="grid-column:${colOf(a)}/${colOf(b) + 1}"${md ? ` data-short="${mk === 'full' ? 'GSD' : 'NMD'}"` : ''}
+        data-ev-detail="${esc(detail)}">${yami ? allTypeSvg(15.5) : ''}${md ? moonIconOf(e) : ''}${esc(name)}</button>`);
     }
     const bars = [...moonBars, ...evBars];
 
@@ -2116,7 +2135,7 @@ function eventListHtml(evs) {
   return `<div class="stack ev-list">${evs.map(e => `<div class="ev-item">
     <div><b>${esc(Events.displayTitle(e.title))}</b> <span class="small muted">${Events.periodLabel(e)}</span></div>
     <div class="row small">
-      ${Events.isYami(e) ? `<span class="ev-tag free" title="${YAMI_NOTE}イベント">${YAMI}</span>` : ''}
+      ${Events.isYami(e) ? `<span class="ev-tag free" title="${YAMI_NOTE}イベント">${allTypeSvg(13, 'alltype-tag-ic')}${YAMI}</span>` : ''}
       ${e.boostTypes.map(k => `<span class="tchip t-${k}">${TYPE_LABEL[k]}が有利</span>`).join('')}
       ${e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">公式のお知らせ</a>` : ''}
       ${e.source !== 'official' ? `<span class="muted">${e.source === 'manual' ? '手入力' : '手で修正'}</span>` : ''}
@@ -2137,7 +2156,7 @@ function viewEvents(root) {
       </div>
       <p class="small muted">日付はゲームの日付(午前4時に切り替わる)で入れてください。</p>
       <label class="f">公式のお知らせのURL(任意)<input type="url" name="url" value="${esc(v.url || '')}" placeholder="https://"></label>
-      <label class="check"><input type="checkbox" name="typeFree" ${v.typeFree ? 'checked' : ''}>${YAMI}(${YAMI_NOTE}イベント)</label>
+      <label class="check"><input type="checkbox" name="typeFree" ${v.typeFree ? 'checked' : ''}>${allTypeSvg(14, 'alltype-tag-ic')} ${YAMI}(${YAMI_NOTE}イベント)</label>
       <div class="row small"><span class="muted">有利なタイプ:</span>${KINDS.map(k => `<label class="check"><input type="checkbox" name="boost" value="${k}" ${v.boostTypes.includes(k) ? 'checked' : ''}>${TYPE_LABEL[k]}</label>`).join('')}</div>
       <p id="evMsg" class="msg"></p>
       <div class="grid2"><button class="btn" type="submit">${e ? '修正を保存' : '追加する'}</button>${e ? '<button class="btn ghost" type="button" id="evCancel">やめる</button>' : ''}</div>
@@ -2152,7 +2171,7 @@ function viewEvents(root) {
       <div><b>${esc(Events.displayTitle(e.title))}</b> <span class="small muted">${Events.periodLabel(e)}${e.to && e.to < today ? '(終了)' : ''}</span></div>
       <div class="row small">
         <span class="muted">${{ official: '公式', edited: '公式を手で修正', manual: '手入力' }[e.source]}${e.hidden ? '・非表示' : ''}</span>
-        ${Events.isYami(e) ? `<span class="ev-tag free" title="${YAMI_NOTE}イベント">${YAMI}</span>` : ''}
+        ${Events.isYami(e) ? `<span class="ev-tag free" title="${YAMI_NOTE}イベント">${allTypeSvg(13, 'alltype-tag-ic')}${YAMI}</span>` : ''}
         ${e.boostTypes.map(k => `<span class="tchip t-${k}">${TYPE_LABEL[k]}が有利</span>`).join('')}
         ${e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">公式のお知らせ</a>` : ''}
       </div>
@@ -2245,4 +2264,4 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   const v = (document.querySelector('script[src*="app.js"]').getAttribute('src').match(/v=([\w-]+)/) || [])[1] || 'dev';
   navigator.serviceWorker.register('sw.js?v=' + v, { scope: './', updateViaCache: 'none' }).catch(() => { /* 使えない環境では普通に動く */ });
 }
-Events.load().then(changed => { if (changed && /^#(home|events)?($|\?)/.test(location.hash || '#home')) route(); });
+Events.load().then(changed => { if (changed && !$('dialog[open]') && /^#(home|events|calendar)?($|\?)/.test(location.hash || '#home')) route(); });
