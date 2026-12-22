@@ -708,29 +708,7 @@
   };
   const hmText = ms => { const d = new Date(ms); return `${d.getHours()}:${pad2(d.getMinutes())}`; };
   const feelWord = m => m.same ? 'same' : m.dd < 0 ? 'cold' : 'warm';
-
-  // ホームの一言カード(押すと今夜の寝具のふりかえりへ)。文字はすべてここで作る固定の言い回しと数字だけ
-  function reviewCardEl(m) {
-    const w = feelWord(m);
-    const emo = w === 'cold' ? '🥶' : w === 'warm' ? '😊' : '😌';
-    const big = w === 'same' ? `前の晩とほぼ同じ(差 ${fmt(m.absd)}℃)`
-      : `前の晩より <b class="rv-${w}">${fmt(m.absd)}℃</b> ${w === 'cold' ? '寒かった' : '暖かかった'}`;
-    const el = document.createElement('a');
-    el.className = 'card rv-card'; el.href = '#bedding?review=1';
-    el.innerHTML = `<span class="rv-emo" aria-hidden="true">${emo}</span>
-      <span class="rv-text"><span class="rv-top">昨夜のふりかえり(${nightLabel(m.a.k)}の夜) <span class="rv-tag">実測</span></span>
-        <span class="rv-big">${big}</span>
-        <span class="rv-sub">最低 ${fmt(m.a.min)}℃(前の晩 ${fmt(m.b.min)}℃)</span></span>
-      <span class="rv-go" aria-hidden="true">›</span>`;
-    return el;
-  }
-  // ホームから呼ぶ。保存済みの値で先に描き、足りなければ気象庁から取り足して描き直す。条件がそろわなければ何も出さない
-  window.beddingReviewCard = function (box) {
-    if (!box) return;
-    const draw = () => { box.replaceChildren(); const m = reviewModel(new Date()); if (m) box.append(reviewCardEl(m)); };
-    draw();
-    reviewRefresh().then(ch => { if (ch && box.isConnected) draw(); }).catch(() => { /* 取れなくても何も出さない */ });
-  };
+  const GEAR_SVG = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
 
   // グラフ(19時〜翌10時、3時間おきの目盛り)。昨夜=青の実線、前の晩=オレンジの点線。下に寝ていた時間の帯
   function reviewChart(m, W) {
@@ -768,11 +746,9 @@
     </svg>`;
   }
   const rvT = v => v === null ? '—' : `${fmt(v)}℃`;
-  // 今夜の寝具の「昨夜のふりかえり」の中身(文字は固定の言い回しと数字。観測地点名だけは呼び出し側が textContent で入れる)
+  // 今夜の寝具の「昨夜のふりかえり」を開いたときの中身(文字は固定の言い回しと数字。観測地点名だけは呼び出し側が textContent で入れる)
   function reviewHtml(m) {
-    const { a, b } = m, w = feelWord(m);
-    const head = w === 'same' ? `昨夜は前の晩と平均ほぼ同じ(差 ${fmt(m.absd)}℃)`
-      : `昨夜は前の晩より <b class="rv-${w}">平均 ${fmt(m.absd)}℃ ${w === 'cold' ? '寒かった' : '暖かかった'}</b>`;
+    const { a, b } = m;
     const src = n => n.win.src === 'record' ? '睡眠の記録' : '今夜の寝具で設定した時刻';
     const cell = (v, ms) => `<td>${rvT(v)}<br><small>${hmText(ms)}</small></td>`;
     const dif = (x, y) => {
@@ -780,8 +756,7 @@
       const d = Math.round((x - y) * 10) / 10, c = d <= -REVIEW_SAME_C ? 'cold' : d >= REVIEW_SAME_C ? 'warm' : 'flat';
       return `<td class="rv-${c}">${d > 0 ? '+' : ''}${fmt(d)}℃</td>`;
     };
-    return `<p class="rv-head">${head}</p>
-      <p class="bd-note">寝ていた時間帯の平均気温どうしで比べています。</p>
+    return `<p class="bd-note">寝ていた時間帯の平均気温どうしで比べています。</p>
       <div class="bd-legend">
         <span><svg width="22" height="6" aria-hidden="true"><line x1="1" x2="21" y1="3" y2="3" stroke="var(--rv-last)" stroke-width="2.4" stroke-linecap="round"/></svg>昨夜 ${nightLabelWd(a.k)}</span>
         <span><svg width="22" height="6" aria-hidden="true"><line x1="1.5" x2="20.5" y1="3" y2="3" stroke="var(--rv-prev)" stroke-width="2.2" stroke-dasharray="1.5 4.5" stroke-linecap="round"/></svg>前の晩 ${nightLabelWd(b.k)}</span>
@@ -801,6 +776,13 @@
     const saved = load();
     const hopt = (from, to, wrap) => { let s = ''; for (let h = from; h <= to; h++) s += `<option value="${wrap ? h % 24 : h}">${wrap ? h % 24 : h}:00</option>`; return s; };
     root.innerHTML = `<div class="bd">
+      <div class="bd-status">
+        <span class="bd-stext" role="status"></span>
+        <div class="bd-topbtns">
+          <button type="button" class="btn ghost small bd-gearbtn" id="bdSetBtn" aria-label="設定" aria-controls="bdSet" aria-expanded="false">${GEAR_SVG}</button>
+          <button type="button" class="btn ghost small bd-refresh" title="天気を取り直す">更新</button>
+        </div>
+      </div>
       <section class="card bd-set" id="bdSet">
         <p class="bd-lead">昨夜と比べて、毛布をどうするか。郵便番号か地名の天気予報から目安を出します。</p>
         <form class="bd-form" novalidate>
@@ -823,14 +805,19 @@
         <div class="bd-note">寝る〜起きる時刻の予報気温が、この気温を下回る(寒い側)・上回る(暑い側)かで、エアコンや暑さの目安を出します。エアコンは下回る2時間前を目安にします。この端末にだけ保存します。</div>
         <div class="bd-thmsg" role="alert"></div>
       </section>
+      <section class="card bd-review" id="bdReview" hidden>
+        <button type="button" class="rv-card-btn" aria-expanded="false" aria-controls="rvBody">
+          <span class="rv-emo" aria-hidden="true">🔍</span>
+          <span class="rv-text">
+            <span class="rv-top">昨夜のふりかえり <span class="rv-tag">実測</span></span>
+            <span class="rv-big"></span>
+            <span class="rv-sub" hidden></span>
+          </span>
+          <span class="rv-chev" aria-hidden="true">▸</span>
+        </button>
+        <div class="rv-wrap" id="rvBody" hidden></div>
+      </section>
       <div class="bd-result" hidden>
-        <div class="bd-status"><span class="bd-stext" role="status"></span><button type="button" class="btn ghost small bd-refresh" title="天気を取り直す">更新</button></div>
-        <section class="card bd-review" id="bdReview">
-          <button type="button" class="rv-toggle" aria-expanded="false" aria-controls="rvBody">
-            <span class="rv-tt">🔍 昨夜のふりかえり <span class="rv-tag">実測</span></span>
-            <span class="rv-sum"></span><span class="rv-chev" aria-hidden="true">▸</span></button>
-          <div class="rv-wrap" id="rvBody" hidden></div>
-        </section>
         <section class="card"><h2>今夜と昨夜の比べ</h2>
           <div class="bd-note bd-srcline"></div>
           <div class="bd-chart"></div>
@@ -868,16 +855,14 @@
     // 気温のしきい値(寒い・暑い・エアコンを何時間前に入れるか)。保存は同じ設定のキー。入力の誤りは保存しない
     let th = saved.th, thSaved = saved.thSaved, lastShown = null;   // lastShown: 最後に描いた結果(しきい値を変えたとき描き直す)
     const thCold = q('.bd-th-cold'), thHot = q('.bd-th-hot'), thMsg = q('.bd-thmsg');
-    // 設定(場所・時刻・気温のしきい値)は、トップバー右の「⚙ 設定」で開閉するパネルにまとめる。場所が未保存の初回は開いたまま。aria-expanded でキーボードからも操作できる
-    const setBtn = document.createElement('button');
-    setBtn.type = 'button'; setBtn.id = 'bdSetBtn'; setBtn.className = 'btn ghost small bd-setbtn'; setBtn.textContent = '⚙ 設定';
-    setBtn.setAttribute('aria-controls', 'bdSet'); setBtn.setAttribute('aria-expanded', 'false');
-    const topbar = document.querySelector('.topbar');
-    if (topbar) { topbar.append(setBtn); window.dispatchEvent(new Event('resize')); }   // 見出しの高さを測り直させる
+    // 設定(場所・時刻・気温のしきい値)は、「更新」のすぐ左の歯車アイコンで開閉する。場所が未設定のときや取得失敗時も歯車を押せる
+    const setBtn = q('#bdSetBtn');
     const panel = q('#bdSet');
     const setPanel = open => { panel.hidden = !open; setBtn.setAttribute('aria-expanded', String(open)); };
     setBtn.addEventListener('click', () => setPanel(panel.hidden));
-    setPanel(!(saved.zip || saved.place));
+    const hasLoc0 = !!(saved.zip || saved.place);
+    setPanel(!hasLoc0);
+    if (!hasLoc0) q('.bd-stext').textContent = '場所が未設定です';
     const locFold = { set() {}, open: () => setPanel(true), collapse: () => setPanel(false) }, thFold = locFold;
     const thText = () => `${fmt(th.cold)}℃/${fmt(th.hot)}℃`.replace(/\.0℃/g, '℃');
     const fillTh = () => { thCold.value = String(th.cold); thHot.value = String(th.hot); };
@@ -904,12 +889,13 @@
     let rvPending = false, rvScrolled = false;
     const wantReview = !!(query && query.review === '1');   // ホームのカードから来た
 
-    // 昨夜のふりかえり(保存してある気象庁の実測から描く。足りなければ短い案内)
+    // 昨夜のふりかえり(閉=顔絵文字+差+最低気温、開=グラフ+表+出典)
     const RV_OPEN_KEY = 'sleep-type-tool-bedding-rvopen';
     const rvStored = () => { try { return localStorage.getItem(RV_OPEN_KEY) === '1'; } catch (e) { return false; } };
-    let rvOpen = wantReview || rvStored();   // 初めは閉じる。ホームのカードから来たときは開く(その開きは覚えない)
+    let rvOpen = wantReview || rvStored();   // 初めは閉じる。#bedding?review=1 で来たときは開く(その開きは覚えない)
+    const rvSec = q('#bdReview');
     function applyOpen() {
-      const t = q('.rv-toggle'), wrap = q('.rv-wrap');
+      const t = q('.rv-card-btn'), wrap = q('.rv-wrap');
       t.setAttribute('aria-expanded', String(rvOpen)); q('.rv-chev').textContent = rvOpen ? '▾' : '▸';
       wrap.hidden = !rvOpen;
     }
@@ -917,9 +903,26 @@
       const wrap = q('.rv-wrap');
       if (!wrap) return;
       const m = reviewModel(new Date());
-      const sum = q('.rv-sum');
-      sum.textContent = m ? (m.same ? `前の晩とほぼ同じ(差 ${fmt(m.absd)}℃)` : `前の晩より ${fmt(m.absd)}℃ ${m.dd < 0 ? '寒かった' : '暖かかった'}`) : (rvPending ? '取得中…' : 'まだ比べられません');
-      sum.className = 'rv-sum' + (m && !m.same ? (m.dd < 0 ? ' rv-cold' : ' rv-warm') : '');
+      const hasAny = !!(m || lastShown || prefsKey() || wantReview);
+      rvSec.hidden = !hasAny;
+      if (!hasAny) return;
+      const emoEl = q('.rv-emo'), topEl = q('.rv-top'), bigEl = q('.rv-big'), subEl = q('.rv-sub');
+      if (m) {
+        const w = feelWord(m);
+        emoEl.textContent = w === 'cold' ? '🥶' : w === 'warm' ? '😊' : '😌';
+        topEl.innerHTML = `昨夜のふりかえり(${nightLabel(m.a.k)}の夜) <span class="rv-tag">実測</span>`;
+        bigEl.innerHTML = w === 'same'
+          ? `前の晩とほぼ同じ(差 ${fmt(m.absd)}℃)`
+          : `前の晩より <b class="rv-${w}">${fmt(m.absd)}℃</b> ${w === 'cold' ? '寒かった' : '暖かかった'}`;
+        subEl.textContent = `最低 ${fmt(m.a.min)}℃(前の晩 ${fmt(m.b.min)}℃)`;
+        subEl.hidden = false;
+      } else {
+        emoEl.textContent = '🔍';
+        topEl.innerHTML = '昨夜のふりかえり <span class="rv-tag">実測</span>';
+        bigEl.textContent = rvPending ? '取得中…' : 'まだ比べられません';
+        subEl.textContent = '';
+        subEl.hidden = true;
+      }
       if (!rvOpen) { wrap.textContent = ''; return; }
       if (!m) {
         wrap.innerHTML = '';
@@ -934,12 +937,17 @@
       const box = wrap.querySelector('.rv-chart');
       box.innerHTML = reviewChart(m, Math.max(280, box.clientWidth || 340));
     }
-    q('.rv-toggle').addEventListener('click', () => {
+    q('.rv-card-btn').addEventListener('click', () => {
       rvOpen = !rvOpen;
       try { localStorage.setItem(RV_OPEN_KEY, rvOpen ? '1' : '0'); } catch (e) { /* 覚えられなくても開閉できる */ }
       applyOpen(); drawReview();
     });
     applyOpen();
+    drawReview();
+    if (wantReview && !rvSec.hidden && !rvScrolled) {
+      rvScrolled = true;
+      setTimeout(() => { if (!left && !rvSec.hidden) rvSec.scrollIntoView({ block: 'start' }); }, 60);
+    }
     async function reviewFlow(d) {
       rvPending = true; drawReview();
       try {
@@ -1013,7 +1021,7 @@
       s.addEventListener('pointercancel', hide);
     }
 
-    const onResize = () => { clearTimeout(rt); rt = setTimeout(() => { if (lastChart) { drawChart(...lastChart); drawReview(); } }, 150); };
+    const onResize = () => { clearTimeout(rt); rt = setTimeout(() => { if (lastChart) drawChart(...lastChart); drawReview(); }, 150); };
     window.addEventListener('resize', onResize);
 
     function showError(text) {
@@ -1222,7 +1230,7 @@
         if (left) return;  // 画面を離れた
         const text2 = err instanceof NetError || err instanceof InputError ? err.message : '表示できませんでした。もう一度お試しください';
         if (same) { render(cached, text2.split('。')[0]); }   // 前の結果を残し、古いことが分かる表示にする
-        else { showError(text2); q('.bd-result').hidden = true; lastChart = null; }
+        else { showError(text2); q('.bd-result').hidden = true; lastChart = null; q('.bd-stext').textContent = '天気を取得できませんでした'; q('.bd-status').classList.add('stale'); reviewFlow({}); }
       } finally {
         busy = false; goEl.disabled = false; refreshEl.disabled = false;
       }
@@ -1232,6 +1240,6 @@
     refreshEl.addEventListener('click', () => run('refresh'));
     if (saved.zip || saved.place) run('open');   // 保存済みの郵便番号があれば、この画面を開いたときに(同じ日の保存結果がなければ)取得する
 
-    return () => { left = true; setBtn.remove(); window.dispatchEvent(new Event('resize'));  window.removeEventListener('resize', onResize); clearTimeout(rt); if (ctl) ctl.abort(); rvCtl.abort(); };
+    return () => { left = true; window.removeEventListener('resize', onResize); clearTimeout(rt); if (ctl) ctl.abort(); rvCtl.abort(); };
   };
 })();

@@ -142,6 +142,26 @@ const Calc = (() => {
     return { ...classify(rec, priorRecs, prior), prior, priorRecs };
   }
 
+  // 狙うタイプになるのに必要な割合と時間の目安(推定)。classify をそのまま使って逆算する。
+  // 残りの2タイプは、直近30回の平均の比で分けるとみなす
+  function needFor(aim, sleepMin, priorRecs) {
+    if (!KINDS.includes(aim) || !(sleepMin > 0) || priorRecs.length < 10) return null;
+    const prior = stats(priorRecs), [a, b] = KINDS.filter(k => k !== aim);
+    const sum = prior[a].mean + prior[b].mean, ra = sum > 0 ? prior[a].mean / sum : 0.5;
+    let need = null;
+    for (let p = 100; p >= 0; p--) {
+      const pa = Math.round((100 - p) * ra);
+      const rec = { [PCT_KEY[aim]]: p, [PCT_KEY[a]]: pa, [PCT_KEY[b]]: 100 - p - pa };
+      if (classify(rec, priorRecs, prior).type !== aim) break;
+      need = p;
+    }
+    if (need === null) return null;
+    const min = Math.ceil(sleepMin * need / 100);
+    const restMin = sleepMin - min, restA = Math.ceil(restMin * ra);
+    // rest = 残り2タイプの上限(分)。分ける比 ra は上で使った直近30回の平均の比。片方を切り上げ、もう片方は restMin から引く(合計は restMin のまま)
+    return { pct: need, min, restMin, ra, rest: { [a]: restA, [b]: restMin - restA } };
+  }
+
   // 今夜の睡眠タイプ予報(推定)。ゲームの基準(直近30回の平均)と、普段の寝方(直近100回の平均。集計外を除き、100件に満たなければ全期間)を比べ、
   // 普段の平均が基準を一番上回るタイプを「普通に寝ると出やすい」とする。言い方は forecastGrade(差が FORECAST_WEAK_PT 未満なら「とくちょうなし」)
   function likelyTonight(date) {
@@ -402,6 +422,6 @@ const Calc = (() => {
     return null;
   }
 
-  return { stats, averageAt, droppedDate, recentRecords, tendencyAt, suspicious, estimateType, planFor, upcomingTargets,
+  return { stats, averageAt, droppedDate, recentRecords, tendencyAt, suspicious, estimateType, needFor, planFor, upcomingTargets,
     windowAt, projectAverage, abandonImpact, likelyTonight, nextWeekForecast, missingDays, spanMin, fmtMd };
 })();

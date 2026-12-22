@@ -22,6 +22,7 @@
 .bd .bd-locl { flex: 1 1 100%; }
 .bd .bd-zip { width: 100%; }
 .bd .bd-cands { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.bd .bd-cands .btn { min-height: 44px; }
 .bd .bd-cands[hidden] { display: none; }
 .bd .bd-place { font-size: .9rem; color: var(--muted); }
 .bd .bd-msg { font-size: .9rem; color: var(--err); }
@@ -78,28 +79,40 @@
 .bd .bd-foot a { color: inherit; }
 .bd .bd-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: .8rem; color: var(--muted); }
 .bd .bd-status.stale .bd-stext { color: var(--warn); }
-.bd .bd-status .btn { flex: none; }
+.bd .bd-topbtns { display: flex; align-items: center; gap: 6px; flex: none; margin-left: auto; }
+.bd .bd-gearbtn {
+  width: 44px; min-height: 44px; padding: 0; border-radius: 10px;
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+}
+.bd .bd-gearbtn[aria-expanded="true"] { background: var(--accent-soft); }
+.bd .bd-refresh { min-height: 44px; padding: 6px 14px; flex: none; }
 
-/* ---- 昨夜のふりかえり(ホームの一言カード .rv-card と、今夜の寝具の .bd-review) ---- */
+/* ---- 昨夜のふりかえり(閉=顔絵文字+差+最低気温の一言カード、開=グラフ+表+出典) ---- */
 :root { --rv-last: #2f63c8; --rv-prev: #d9791a; --rv-cold: #2f63c8; --rv-warm: #c4561f; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) { --rv-last: #79a4ff; --rv-prev: #ffa24d; --rv-cold: #79a4ff; --rv-warm: #ffa24d; }
 }
 :root[data-theme="dark"] { --rv-last: #79a4ff; --rv-prev: #ffa24d; --rv-cold: #79a4ff; --rv-warm: #ffa24d; }
-.card.rv-card { flex-direction: row; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
-.rv-card .rv-emo { font-size: 1.9rem; line-height: 1; flex: none; }
-.rv-card .rv-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
-.rv-card .rv-top { font-size: .78rem; color: var(--muted); }
-.rv-card .rv-tag { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); font-size: .7rem; }
-.rv-card .rv-big { font-size: 1.1rem; font-weight: 700; line-height: 1.35; }
-.rv-card .rv-sub { font-size: .82rem; color: var(--muted); }
-.rv-card .rv-go { flex: none; font-size: 1.6rem; color: var(--muted); }
 .rv-cold { color: var(--rv-cold); }
 .rv-warm { color: var(--rv-warm); }
-.rv-head { font-size: 1.05rem; line-height: 1.5; margin: 0; }
-.rv-head b { font-weight: 800; }
-.bd .bd-review { scroll-margin-top: calc(var(--topbar-h, 46px) + 8px); }
-.bd .rv-wrap { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.bd .bd-review[hidden] { display: none; }
+.bd .bd-review { scroll-margin-top: calc(var(--topbar-h, 56px) + 8px); gap: 0; }
+.bd .rv-card-btn {
+  appearance: none; border: 0; background: none; font: inherit; color: inherit;
+  width: 100%; padding: 0; text-align: left; border-radius: 8px;
+  display: flex; align-items: center; gap: 12px; min-height: 48px; cursor: pointer;
+}
+.bd .rv-card-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.bd .rv-card-btn .rv-emo { font-size: 1.9rem; line-height: 1; flex: none; }
+.bd .rv-card-btn .rv-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.bd .rv-card-btn .rv-top { font-size: .78rem; color: var(--muted); }
+.bd .rv-card-btn .rv-big { font-size: 1.1rem; font-weight: 700; line-height: 1.35; }
+.bd .rv-card-btn .rv-sub { font-size: .82rem; color: var(--muted); }
+.bd .rv-card-btn .rv-sub[hidden] { display: none; }
+.bd .rv-card-btn .rv-chev { flex: none; font-size: 1.25rem; color: var(--muted); padding: 0 2px; }
+.bd .rv-tag { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); font-size: .7rem; font-weight: 400; color: var(--muted); }
+.bd .rv-wrap { display: flex; flex-direction: column; gap: 10px; min-width: 0; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.bd .rv-wrap[hidden] { display: none; }
 .bd .rv-chart svg.rv-plot { display: block; width: 100%; height: auto; }
 .bd .rv-bandtxt { display: flex; flex-direction: column; gap: 2px; font-size: .82rem; }
 .bd .rv-bandtxt small { color: var(--muted); margin-left: 4px; }
@@ -110,15 +123,6 @@
 .bd .rv-tbl th:first-child, .bd .rv-tbl td:first-child { text-align: left; white-space: nowrap; }
 .bd .rv-tbl small { color: var(--muted); }
 .bd .rv-tbl td.flat { color: var(--muted); }
-
-.bd .rv-toggle { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; width: 100%; cursor: pointer; border-radius: 8px; }
-.bd .rv-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-.bd .rv-tt { font-weight: 700; font-size: .95rem; }
-.bd .rv-tag { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); font-size: .7rem; font-weight: 400; color: var(--muted); }
-.bd .rv-sum { grid-column: 1; font-size: 1.05rem; font-weight: 700; }
-.bd .rv-chev { grid-column: 2; grid-row: 1 / span 2; font-size: 1.2rem; color: var(--muted); }
-.bd .rv-wrap { margin-top: 10px; }
-.bd .rv-wrap[hidden] { display: none; }
 .bd .bd-when { margin-bottom: 12px; }
 .bd .bd-wl { font-size: .85rem; font-weight: 700; }
 .bd .bd-wn { font-size: .75rem; color: var(--muted); margin-top: 2px; }
@@ -132,10 +136,9 @@
 .bd .bd-thmsg.err { color: var(--err); }
 .bd .bd-thmsg.ok { color: var(--ok); }
 
-/* ---- 設定パネル(トップバー右の「⚙ 設定」で開閉する。場所・時刻・気温のしきい値) ---- */
+/* ---- 設定パネル(歯車ボタンで開閉する。場所・時刻・気温のしきい値) ---- */
 .bd .bd-set[hidden] { display: none; }
 .bd .bd-set { gap: 12px; }
 .bd .bd-set .bd-lead { margin: 0; }
 .bd .bd-seth { margin: 6px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
-.topbar .bd-setbtn { margin-left: auto; align-self: center; }
 .bd .bd-stext { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }

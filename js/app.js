@@ -92,6 +92,7 @@ function download(name, text, type) {
 function applyTheme() {
   const t = Store.get().settings.theme;
   if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+  $$('[data-theme-set]').forEach(b => b.setAttribute('aria-pressed', b.dataset.themeSet === t ? 'true' : 'false'));
   // ブラウザの上の帯の色(theme-color)も、テーマを固定したときはそれに合わせる
   for (const m of document.querySelectorAll('meta[name="theme-color"]')) {
     const light = m.media.includes('light');
@@ -116,17 +117,54 @@ function allTypeSvg(size = 15.5, cls = 'alltype-ic') {
     '</g></svg>';
 }
 const WC_SIDE_CAL_SVG = '<svg class="wk-empty-ic" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';
-const TITLES = { home: APP_NAME, bedding: '今夜の寝具', input: '入力', bulk: '入力', calendar: 'カレンダー', stats: '統計', data: 'データ管理', about: 'このアプリについて', menu: 'メニュー', events: 'イベント' };
-// 入力画面(input・bulk)は下のタブに無い(＋ボタンから入る)ので、どのタブも選択表示にしない
-const TAB_OF = { data: 'menu', about: 'menu', events: 'menu' };
+const NEED_SCHED_SVG = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';
+const TITLES = { home: APP_NAME, bedding: '今夜の寝具', input: '入力', bulk: '入力', calendar: 'カレンダー', stats: '統計', data: 'データ管理', about: 'このアプリについて', events: 'イベント' };
 let cleanup = null;
+
+// 右上の「⋯」メニュー(編成ナビと同じ形・動き。外側タップまたは Esc で閉じる。表示の色は閉じずに即切り替え)
+function isAppMenuOpen() {
+  const m = $('#appMenu');
+  return !!(m && !m.classList.contains('hidden'));
+}
+function openAppMenu(on) {
+  const m = $('#appMenu'), b = $('#btnMenu');
+  if (!m || !b) return;
+  m.classList.toggle('hidden', !on);
+  b.setAttribute('aria-expanded', on ? 'true' : 'false');
+  if (on) { const first = $('button', m); if (first) first.focus(); }
+}
+function initAppMenu() {
+  const btn = $('#btnMenu'), menu = $('#appMenu');
+  if (!btn || !menu) return;
+  btn.addEventListener('click', ev => { ev.stopPropagation(); openAppMenu(!isAppMenuOpen()); });
+  menu.addEventListener('click', ev => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    if (b.dataset.themeSet) {
+      Store.setSetting('theme', b.dataset.themeSet);
+      applyTheme();
+    } else if (b.dataset.menuGo) {
+      const dest = '#' + b.dataset.menuGo;
+      openAppMenu(false);
+      if (location.hash === dest) route(); else location.hash = dest;
+    } else if (b.id === 'menuDropCount') {
+      openAppMenu(false);
+      openDropCountDialog();
+    }
+  });
+  document.addEventListener('click', ev => { if (isAppMenuOpen() && !ev.target.closest('#appMenu')) openAppMenu(false); });
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && isAppMenuOpen()) { openAppMenu(false); btn.focus(); } });
+}
 
 function route() {
   const [path, qs] = (location.hash.slice(1) || 'home').split('?');
   const [name, id] = path.split('/');
   const q = Object.fromEntries(new URLSearchParams(qs || ''));
+  openAppMenu(false);
   if (scheduleModalClose) scheduleModalClose();
   if (cleanup) { cleanup(); cleanup = null; }
+  // 旧 #menu はホームを出す
+  if (name === 'menu') history.replaceState(null, '', '#home');
   // 旧 #targets / #schedule URL はカレンダーを開いて週間スケジュールモーダルを出す
   if (name === 'schedule' || name === 'targets') {
     const ws = q.w && isYmd(q.w) ? mondayOf(q.w) : null;
@@ -140,7 +178,7 @@ function route() {
   $('.topbar .byline').hidden = view !== 'home'; // 「for ポケモンスリープ」はアプリ名の横にだけ
   document.title = view === 'home' ? FULL_NAME : `${TITLES[view]} | ${FULL_NAME}`;
   $$('.tabbar a').forEach(a => a.toggleAttribute('aria-current', false));
-  const tab = $(`.tabbar a[data-tab="${TAB_OF[view] || view}"]`);
+  const tab = $(`.tabbar a[data-tab="${view}"]`);
   if (tab) tab.setAttribute('aria-current', 'page');
   const showFab = view === 'calendar';   // ＋ボタンはカレンダーだけ(ホームには出さない)
   $('#fab').hidden = !showFab;
@@ -177,22 +215,37 @@ function trendPeriods(refDate) {
   }
   return out;
 }
-// ホームの平均カード:直近30回・直近100回の帯グラフと3つの平均(列は上の見出しにそろえる)。全期間は統計画面の比較表だけに出す
+// ホームの平均カード:次の2行だけを出す
+// (1) 直近30回(ゲーム内平均)
+// (2) 31回目(窓から抜けた日):直近30回に入っていない「もう抜けた日」。
+//     日付は DropCount.expired(refDate) で、カレンダーの赤枠と同じ日
 function avgRows(refDate) {
-  const ps = trendPeriods(refDate).filter(x => x.p !== 'all');
-  if (!ps[0].tr.n) return '<p class="small muted">記録がありません。</p>';
-  // 中身が同じ期間でも省略せず、2本とも帯グラフで並べる
-  const row = ({ p, tr }) => {
-    const head = `<div class="row avg3-head"><b>${TREND_SHORT[p]}</b>${TREND_SUB[p] ? `<span class="small muted">${TREND_SUB[p]}</span>` : ''}`;
-    if (!tr.n) return `${head}<span class="small muted">記録なし</span></div>`;
-    const st = tr.stats;
-    return `<div class="stack avg3-row">${head}<span class="small muted">${tr.n}件</span><span class="ref">${tr.level}</span></div>
-      ${avgBar(k => st[k].mean)}
-      <div class="avg3 num" aria-label="平均 ${KINDS.map(k => `${TYPE_LABEL[k]} ${fmtPct(st[k].mean)}%`).join('、')}">${KINDS.map(k => `<span>${fmtPct(st[k].mean)}%</span>`).join('')}</div></div>`;
-  };
-  return `<div class="avg3 avg3-legend small" aria-hidden="true">${KINDS.map(k => `<span class="pct-label">${pctDot(k)}${TYPE_LABEL[k]}</span>`).join('')}</div>
-    ${ps.map(row).join('')}
-    <p class="small muted">直近100回は、集計外の記録を除いて計算します。</p>`;
+  const r30 = Calc.tendencyAt(refDate, 'r30'), st = r30.stats;
+  const dropDay = DropCount.expired(refDate);
+  const dropRecs = dropDay ? Store.records().filter(r => r.date === dropDay) : [];
+  const legend = (r30.n || dropRecs.length)
+    ? `<div class="avg3 avg3-legend small" aria-hidden="true">${KINDS.map(k => `<span class="pct-label">${pctDot(k)}${TYPE_LABEL[k]}</span>`).join('')}</div>`
+    : '';
+  const r30Html = r30.n
+    ? `<div class="stack avg3-row">
+        <div class="row avg3-head"><b>直近30回</b><span class="small muted">ゲーム内平均</span><span class="small muted">${r30.n}件</span><span class="ref">${r30.level}</span></div>
+        ${avgBar(k => st[k].mean)}
+        <div class="avg3 num" aria-label="直近30回の平均 ${KINDS.map(k => `${TYPE_LABEL[k]} ${fmtPct(st[k].mean)}%`).join('、')}">${KINDS.map(k => `<span>${fmtPct(st[k].mean)}%</span>`).join('')}</div>
+      </div>`
+    : '<div class="row avg3-head"><b>直近30回</b><span class="small muted">ゲーム内平均</span><span class="small muted">記録なし</span></div>';
+  let dropHtml;
+  if (!dropDay) {
+    dropHtml = '<div class="row avg3-head"><b>31回目(窓から抜けた日)</b><span class="small muted">まだありません</span></div>';
+  } else if (!dropRecs.length) {
+    dropHtml = `<div class="row avg3-head"><b>31回目(窓から抜けた日)</b><span class="small muted num">${fmtDate(dropDay)}</span><span class="small muted">記録なし</span></div>`;
+  } else {
+    dropHtml = dropRecs.map((r, idx) => `<div class="stack avg3-row">
+        <div class="row avg3-head">${idx === 0 ? '<b>31回目(窓から抜けた日)</b>' : ''}<span class="small muted num">${fmtDate(dropDay)}${dropRecs.length > 1 ? `(${idx + 1}件目)` : ''}</span>${tchip(r.type)}</div>
+        ${avgBar(k => r[PCT_KEY[k]])}
+        <div class="avg3 num" aria-label="${fmtDate(dropDay)}${dropRecs.length > 1 ? `${idx + 1}件目` : ''} ${TYPE_LABEL[r.type || '']} ${KINDS.map(k => `${TYPE_LABEL[k]} ${r[PCT_KEY[k]]}%`).join('、')}">${KINDS.map(k => `<span>${r[PCT_KEY[k]]}%</span>`).join('')}</div>
+      </div>`).join('');
+  }
+  return `${legend}${r30Html}<hr class="avg-sep">${dropHtml}`;
 }
 
 // 統計:3つの期間の比較表。直近30回との差が COMPARE_DIFF_PT ポイントを超える数字に印(*)
@@ -279,14 +332,11 @@ function typeHistoryCard(today, embedded = false) {
   </section>`;
 }
 
-// 予報の見出しと補足(今夜・来週で共通)。when: '今夜' | '来週'、vs: 比べた基準の言い方
-function forecastHead(when, f, uLabel, vs) {
-  const sign = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1);
-  const t = f.top, name = TYPE_LABEL[t];
-  if (f.strength === 'none') return `<p class="likely-big">${when}は<b>とくちょうなし</b>になりそう</p>
-    <p class="small muted">普通に寝た場合の推定。どのタイプも差が${FORECAST_WEAK_PT}ポイント未満です。</p>`;
-  return `<p class="likely-big">${when}は${f.strength === 'strong' ? `<b>${name}</b>が出やすそう` : `<b>やや${name}寄り</b>`}</p>
-    <p class="small muted">普通に寝た場合の推定。${uLabel}の平均が${vs}を${sign(f.diffs[t])}ポイント上回っています${f.strength === 'weak' ? `(${FORECAST_STRONG_PT}ポイント未満なので弱め)` : ''}。</p>`;
+// 予報の見出し(今夜・来週で共通)
+function forecastHead(when, f) {
+  const name = TYPE_LABEL[f.top];
+  if (f.strength === 'none') return `<p class="likely-big">${when}は<b>とくちょうなし</b>になりそう</p>`;
+  return `<p class="likely-big">${when}は${f.strength === 'strong' ? `<b>${name}</b>が出やすそう` : `<b>やや${name}寄り</b>`}</p>`;
 }
 // 予報カードに残す的中率の一行
 const forecastHit = () => `<p class="small muted">過去の記録では、寝る前の予報の的中率は約${FORECAST_HIT_PCT}%(4択)。詳しくは下の「予報について」</p>`;
@@ -314,8 +364,8 @@ function likelyCard(today, plan) {
   let body;
   if (!lt.enough) body = `<p class="small muted">記録が${TREND_MIN_N}件たまると表示します(今${lt.n || 0}件)。</p>`;
   else {
-    const head = forecastHead('今夜', lt, uLabel, '直近30回の平均');
-    const aim = plan.aim && (plan.kind === 'aim' || plan.kind === 'prep' || plan.kind === 'usual') ? plan.aim : null;
+    const head = forecastHead('今夜', lt);
+    const aim = plan && plan.aim && (plan.kind === 'aim' || plan.kind === 'prep' || plan.kind === 'usual') ? plan.aim : null;
     body = `${head}
     <div class="tbl-wrap"><table class="likely-tbl">
       <tr><th></th><th>直近30回<br><small>ゲームの基準</small></th><th>${uLabel}<br><small>普段の寝方</small></th><th>差</th></tr>
@@ -353,7 +403,7 @@ function nextWeekCard(today, plan) {
     const uLabel = f.partial ? `全期間(${f.n}件)` : '直近100回';
     const left = f.total - f.fixed;
     const status = !left ? '確定' : f.nights <= 1 ? 'ほぼ確定' : 'まだ見込み';
-    body = `${forecastHead('来週', f, uLabel, '来週の基準(直近30回の見込み)')}
+    body = `${forecastHead('来週', f)}
     <p class="small">来週(${Calc.fmtMd(f.S)}〜${Calc.fmtMd(f.end)})の基準 = ${Calc.fmtMd(f.w.from)}〜${Calc.fmtMd(f.w.to)}の${f.total}回</p>
     <div class="row"><span class="small"><b>確定 ${f.fixed}/${f.total}回</b>${left ? `(残り${f.nights}夜は見込み)` : ''}</span><span class="ref">${status}</span></div>
     ${avgBar(k => f.proj[k].mean)}
@@ -461,6 +511,69 @@ function showInstallPopup() {
   }
 }
 
+// ---- ホーム:今夜の必要時間(時刻は Store とは別の localStorage キーに保存。狙いの切り替えは週間スケジュールを書き換えない)
+const NEED_TIME_KEY = 'sleep-type-tool-need-time';
+function loadNeedTimes() {
+  try {
+    const o = JSON.parse(localStorage.getItem(NEED_TIME_KEY) || 'null');
+    if (o && typeof o === 'object') {
+      const bed = normHm(o.bed), wake = normHm(o.wake);
+      if (bed && wake) return { bed, wake };
+    }
+  } catch (e) { /* 読めなければ初期値 */ }
+  const recs = Store.records();
+  for (let i = recs.length - 1; i >= 0; i--) {
+    const bed = normHm(recs[i].bedTime), wake = normHm(recs[i].wakeTime);
+    if (bed && wake) return { bed, wake };
+  }
+  const last = recs[recs.length - 1];
+  return {
+    bed: (last && normHm(last.bedTime)) || '23:00',
+    wake: (last && normHm(last.wakeTime)) || '07:00',
+  };
+}
+function saveNeedTimes(bed, wake) {
+  const b = normHm(bed), w = normHm(wake);
+  if (!b || !w) return;
+  try { localStorage.setItem(NEED_TIME_KEY, JSON.stringify({ bed: b, wake: w })); } catch (e) { /* 保存できなくても計算は続ける */ }
+}
+const fmtMinJa = m => { const h = Math.floor(m / 60), mi = m % 60; return h > 0 ? (mi > 0 ? `${h}時間${mi}分` : `${h}時間`) : `${mi}分`; };
+
+function needHeroHtml(aim, bed, wake, today) {
+  const prior = Calc.recentRecords(today);
+  const sleepMin = Calc.spanMin(bed, wake);
+  const nf = sleepMin > 0 ? Calc.needFor(aim, sleepMin, prior) : null;
+  if (!nf) {
+    return `<p class="small muted">${prior.length < 10 ? '記録が10件たまると出ます' : '今の記録では目安を出せません'}</p>`;
+  }
+  return `<div class="need-main">
+      <span class="need-kind"><i class="t-${aim}"></i>${TYPE_LABEL[aim]}</span>
+      <span class="need-time">${fmtMinJa(nf.min)}<small>以上</small></span>
+      <span class="need-pct">(${nf.pct}%)</span>
+    </div>
+    <div class="need-bar-wrap">
+      <div class="need-bar" aria-hidden="true"><span class="t-${aim}" style="width:${nf.pct}%"></span></div>
+      <div class="need-bar-meta"><span>必要 ${nf.pct}%</span><span>睡眠 ${fmtMinJa(sleepMin)}</span></div>
+    </div>
+    ${aim === 'suya' ? `<div class="need-rest">${['uto', 'gus'].map(k => `<div><span class="need-rest-k">${TYPE_LABEL[k]}</span> <b>${fmtMinJa(nf.rest[k])}</b> まで</div>`).join('')}<small class="muted">残りを直近30回の平均の比で分けたときの上限</small></div>` : ''}`;
+}
+
+function needCardHtml(today, aim, bed, wake) {
+  return `<section class="card need-card" id="needCard">
+    <div class="need-head"><div class="need-head-l"><h2>今夜の必要時間</h2><span class="ref">目安</span></div></div>
+    <div class="need-aims" role="group" aria-label="今夜狙うタイプ">
+      ${KINDS.map(k => `<button type="button" class="need-aim k-${k}" data-need-aim="${k}" aria-pressed="${aim === k}">${TYPE_LABEL[k]}</button>`).join('')}
+    </div>
+    <div class="need-hero" id="needHero">${needHeroHtml(aim, bed, wake, today)}</div>
+    <div class="need-times">
+      <label class="need-tbox">寝る時刻<input type="time" id="needBed" value="${esc(bed)}"></label>
+      <span class="need-tilde" aria-hidden="true">〜</span>
+      <label class="need-tbox">起きる時刻<input type="time" id="needWake" value="${esc(wake)}"></label>
+    </div>
+    <button type="button" class="need-sched-btn" id="openSched">${NEED_SCHED_SVG}<span>週間スケジュールを見る・変える</span></button>
+  </section>`;
+}
+
 function viewHome(root) {
   // 「今夜」の日付。早朝(NIGHT_START_HOUR 時より前)は前日の夜として扱う。入力の初期日付と同じ規則
   const today = tonightYmd();
@@ -471,6 +584,9 @@ function viewHome(root) {
   const lastExp = Store.get().lastExportAt;
   const expDays = lastExp ? daysBetween(ymd(new Date(lastExp)), today) : null;
   const needBackup = recs.length > 0 && (lastExp === null || expDays >= s.backupRemindDays);
+  const tg0 = Store.targetOf(today);
+  let curAim = tg0 && KINDS.includes(tg0.target) ? tg0.target : 'gus';
+  let { bed: curBed, wake: curWake } = loadNeedTimes();
 
   const standalone = isStandalone();
   root.innerHTML = `
@@ -480,39 +596,47 @@ function viewHome(root) {
   ${(() => { const rc = Store.recovery(); return rc.blocked ? '<section class="msg err">保存データを読み込めず、元のデータを退避できなかったため、保存を止めています。ブラウザの保存領域を空けてから、ページを開き直してください。</section>'
     : rc.list.length ? '<section class="msg warn">保存データの一部を読み込めなかったため、元の内容を退避してあります。<a href="#data">データ管理</a>で書き出せます。</section>' : ''; })()}
   ${standalone && !recs.length ? `<section class="msg ok">記録を引き継ぐには、ブラウザ版の「データ管理」で JSON を書き出し、ここの<a href="#data">データ管理</a>から読み込んでください。</section>` : ''}
-  <section class="card hero ${plan.type ? 'k-' + plan.type : ''}">
-    <div class="row"><span class="small muted">${fmtDateLong(today)}の夜</span><span class="guess">推定にもとづく提案</span></div>
-    <p class="next-aim"><span class="muted small">次の狙い</span><b>${esc(plan.next)}</b></p>
-    <div>
-      <p class="small muted">${plan.kind === 'aim' ? '狙い期間中' : '今週のおすすめ'}</p>
-      <p class="big">${esc(plan.title)}</p>
-    </div>
-    <p class="small">${esc(plan.reason)}</p>
-    ${plan.more ? `<p class="small muted">${esc(plan.more)}</p>` : ''}
-    ${plan.kind === 'unset' ? '<button type="button" class="btn" id="openSched">週間スケジュールを決める</button>' : '<p class="small"><button type="button" class="link-btn" id="openSched">週間スケジュールを見る・変える</button></p>'}
+  ${needCardHtml(today, curAim, curBed, curWake)}
+  ${typeHistoryCard(today)}
+  <section class="card" id="homeAvgCard">
+    <h2>平均</h2>
+    <div class="stack" id="homeAvgBody">${avgRows(today)}</div>
+    <div><a class="stat-more-link" href="#stats">詳しい統計 ›</a></div>
   </section>
-  <div id="bdReview"></div>
   ${missing.length ? `<section class="card"><h2>未入力の日</h2><p class="small muted">直近14日で記録がない日</p>
-    <div class="row">${missing.map(d => `<a class="btn ghost small" href="#input?date=${d}">${fmtDate(d)}</a>`).join('')}</div></section>` : ''}
+    <div class="row">${missing.map(d => `<a class="btn ghost miss-btn" href="#input?date=${d}">${fmtDate(d)}</a>`).join('')}</div></section>` : ''}
   ${likelyCard(today, plan)}
   ${nextWeekCard(today, plan)}
-  ${typeHistoryCard(today)}
   ${plan.kind === 'prep' || plan.kind === 'usual' ? windowCard(today, true) : ''}
-  <section class="card">
-    <h2>平均</h2>
-    ${avgRows(today)}
-    <p class="small muted"><a href="#stats">詳しい統計・全期間を含む比較</a></p>
-  </section>
   ${forecastAbout()}
   <div class="grid2">
     <a class="btn" href="#input">記録を入力</a>
     <a class="btn ghost" href="#calendar">カレンダー</a>
   </div>
   ${needBackup ? `<section class="msg warn">${lastExp ? `最後のバックアップから${expDays}日たちました。` : 'まだバックアップを書き出していません。'}ブラウザのデータを消すと記録も消えます。<a href="#data">データ管理で書き出す</a></section>` : ''}`;
+
+  const needCard = $('#needCard', root);
+  if (needCard) {
+    const updateHero = () => { const h = $('#needHero', needCard); if (h) h.innerHTML = needHeroHtml(curAim, curBed, curWake, today); };
+    $$('[data-need-aim]', needCard).forEach(b => b.onclick = () => {
+      curAim = b.dataset.needAim;
+      $$('[data-need-aim]', needCard).forEach(x => x.setAttribute('aria-pressed', String(x.dataset.needAim === curAim)));
+      updateHero();
+    });
+    const bedEl = $('#needBed', needCard), wakeEl = $('#needWake', needCard);
+    const onTime = () => {
+      const nb = normHm(bedEl.value), nw = normHm(wakeEl.value);
+      if (!nb || !nw) return;
+      curBed = nb; curWake = nw;
+      saveNeedTimes(curBed, curWake);
+      updateHero();
+    };
+    if (bedEl) { bedEl.addEventListener('input', onTime); bedEl.addEventListener('change', onTime); }
+    if (wakeEl) { wakeEl.addEventListener('input', onTime); wakeEl.addEventListener('change', onTime); }
+  }
   bindNextWeek(root, today, plan);
   const openSchedBtn = $('#openSched', root);
   if (openSchedBtn) openSchedBtn.onclick = () => openScheduleModal(mondayOf(today), () => viewHome(root));
-  if (window.beddingReviewCard) window.beddingReviewCard($('#bdReview', root));   // 昨夜のふりかえり(条件がそろったときだけ出る一言カード)
   $$('details[data-fold]', root).forEach(el => el.addEventListener('toggle', () => setFoldOpen(el.dataset.fold, el.open)));
   const nx = $('#browserNoteX', root);
   if (nx) nx.onclick = () => {
@@ -942,7 +1066,7 @@ function viewCalendar(root, id, q) {
   // 公式の NMD・GSD イベントと重なる月相の期間は、●NMD/🌕GSD の札を出さない(回数つきの公式の表記だけにする)
   const moonKindOf = e => /ニュームーンデー/.test(e.title) ? 'new' : /グッドスリープデー/.test(e.title) ? 'full' : null;
   const officialMoon = Events.list().filter(e => e.from && e.to && moonKindOf(e));
-  const dropDay = DropCount.date(today); // 今日、直近30の窓から抜けた日(赤枠)
+  const dropDay = DropCount.expired(tonightYmd()); // もう直近30回から抜けた日(赤枠。ホームの31回目と同じ日)
   const hasOfficial = sp => officialMoon.some(e => moonKindOf(e) === sp.phase && e.from <= sp.to && e.to >= sp.from);
   // 表示する範囲:過去は「今日の約90日前の月」と「記録のある最初の月」の古いほうまで(上の「さらに前の月を表示」でもっと前へ)。
   // 未来は狙いの設定とイベントに合わせて(最低3か月先)
@@ -986,7 +1110,7 @@ function viewCalendar(root, id, q) {
         const evs = evByDate[day] || [];
         const mn = Moon.markOf(day);
         cells += `<button type="button" class="day ${i === 5 ? 'is-sat' : i === 6 ? 'is-sun' : ''} ${day === today ? 'today' : ''} ${day === (calCursor || today) ? 'cursor' : ''} ${day === dropDay ? 'drop' : ''} ${aim ? 'aim k-' + aim : ''}" data-d="${day}"
-          aria-label="${fmtDateLong(day)}${rs.length ? ' ' + rs.map(r => TYPE_LABEL[r.type]).join('・') : ' 記録なし'}${aim ? ' 狙い' + TARGET_LABEL[aim] : ''}${day === dropDay ? ' 今日、直近30の窓から抜けた日' : ''}${evs.length ? ' イベント ' + esc(evs.map(e => Events.displayTitle(e.title)).join('、')) : ''}${mn ? ` ${mn.mark}(${MOON_NAME[mn.phase]}${mn.exact ? 'の日' : 'の前後'})` : ''}">
+          aria-label="${fmtDateLong(day)}${rs.length ? ' ' + rs.map(r => TYPE_LABEL[r.type]).join('・') : ' 記録なし'}${aim ? ' 狙い' + TARGET_LABEL[aim] : ''}${day === dropDay ? ' 直近30回から抜けた日' : ''}${evs.length ? ' イベント ' + esc(evs.map(e => Events.displayTitle(e.title)).join('、')) : ''}${mn ? ` ${mn.mark}(${MOON_NAME[mn.phase]}${mn.exact ? 'の日' : 'の前後'})` : ''}">
           <span class="dline"><span class="d">${Number(day.slice(8))}</span></span>
           ${rs.map(r => `<span class="tl ${r.type ? 't-' + r.type : 't-empty'}">${SHORT[r.type]}</span>${r.excluded ? '<span class="exm">集計外</span>' : ''}`).join('')}
         </button>`;
@@ -1943,10 +2067,6 @@ function viewData(root) {
   <section class="card">
     <h2>設定</h2>
     <label class="f">バックアップのお知らせ(最後の書き出しから何日後)<input type="number" id="remind" min="1" max="365" value="${esc(s.backupRemindDays)}"></label>
-    <label class="f">表示テーマ<select id="theme">
-      <option value="auto" ${s.theme === 'auto' ? 'selected' : ''}>端末に合わせる</option>
-      <option value="light" ${s.theme === 'light' ? 'selected' : ''}>ライト</option>
-      <option value="dark" ${s.theme === 'dark' ? 'selected' : ''}>ダーク</option></select></label>
   </section>
   <section class="card">
     <h2>全削除</h2>
@@ -2002,13 +2122,15 @@ function viewData(root) {
     } catch (e) { m.className = 'msg err'; m.textContent = '読み込めませんでした:' + e.message; }
   };
   $('#remind', root).onchange = e => { const v = Math.max(1, Math.min(365, Math.round(Number(e.target.value) || 30))); e.target.value = v; Store.setSetting('backupRemindDays', v); toast('保存しました'); };
-  $('#theme', root).onchange = e => { Store.setSetting('theme', e.target.value); applyTheme(); };
   $('#wipe', root).onclick = async () => {
     const n = Store.get().records.length;
     const v = await ask(`記録${n}件・狙い・週の計画・手で入れたイベント・今夜の寝具の保存をすべて削除します。元に戻せません。続けるには「削除」と入力してください。`,
       { ok: '削除する', danger: true, extra: '<input type="text" aria-label="確認の入力" placeholder="削除" autocomplete="off">' });
     if (v !== '削除') { if (v !== false) toast('入力が「削除」と一致しないため、やめました'); return; }
-    Store.clearAll(); if (window.beddingClear) window.beddingClear(); toast('すべて削除しました'); viewData(root);
+    Store.clearAll();
+    try { localStorage.removeItem(NEED_TIME_KEY); } catch (e) { /* 何もしない */ }
+    if (window.beddingClear) window.beddingClear();
+    toast('すべて削除しました'); viewData(root);
   };
 }
 
@@ -2042,7 +2164,7 @@ function viewAbout(root) {
       <li>睡眠の記録はこの端末のブラウザの中(localStorage)にだけ保存されます。サーバーには送りません。</li>
       <li>スクショの読み取りも端末の中で行います(文字認識:Tesseract.js、同梱)。画像は外に送りません。</li>
       <li>「今夜の寝具」を開いたとき(同じ日にすでに取得した結果があれば通信せず、それを出します)と、「表示」「更新」を押したときだけ通信します。入れた郵便番号を zipcloud に、そこで分かった住所を国土地理院に、住所から分かった緯度経度(小数2桁に丸めたもの)を Open-Meteo に送り、天気を取ります。郵便番号の代わりに地名で探したときは、入れた地名だけを国土地理院に送ります(zipcloud は使いません)。昨夜の実測は気象庁のアメダスから取りますが、最寄りの観測地点は端末の中で選ぶので、気象庁へ送るのは地点の番号と日時だけです(位置や郵便番号は送りません)。ここで保存する郵便番号・時刻と、最後に取得した結果(住所・天気の数値)は、この端末の中だけに置き、データ管理の書き出しには入りません。全削除で消えます。</li>
-      <li>ホームの「昨夜のふりかえり」は、今夜の寝具で場所を登録してあるときだけ、昨夜と前の晩の気温(気象庁アメダスの1時間ごとの値と観測地点の名前)をこの端末に保存して比べます。必要なときだけホームから気象庁へ通信し(送るのは地点の番号と日付だけ)、値がそろった晩は二度と取りに行きません。この保存も端末の中だけで、書き出しには入らず、全削除で消えます。</li>
+      <li>「今夜の寝具」の「昨夜のふりかえり」は、場所を登録してあるときだけ、昨夜と前の晩の気温(気象庁アメダスの1時間ごとの値と観測地点の名前)をこの端末に保存して比べます。必要なときだけ気象庁へ通信し(送るのは地点の番号と日付だけ)、値がそろった晩は二度と取りに行きません。この保存も端末の中だけで、書き出しには入らず、全削除で消えます。</li>
       <li>「今夜の寝具」の気温のしきい値(寒い・暑い)も、この端末の中にだけ保存します。書き出しには入らず、全削除で消えます。</li>
       <li>「今夜の寝具」の出典:天気は <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Weather data by Open-Meteo.com</a>(<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>)、郵便番号から住所は <a href="https://zipcloud.ibsnet.co.jp/" target="_blank" rel="noopener noreferrer">zipcloud</a>、住所から位置は国土地理院の住所検索、昨夜の実測は<a href="https://www.jma.go.jp/jma/index.html" target="_blank" rel="noopener noreferrer">気象庁</a>のアメダス(出典:気象庁ホームページ。気温・湿度・風から体感温度を計算するなど、加工して作成)です。</li>
       <li>ログイン・アクセス解析・広告はありません。</li>
@@ -2073,52 +2195,82 @@ function viewAbout(root) {
   <p class="small muted">記録の日付はゲームに表示される日付(就寝日)です。睡眠時間はゲームの表示値を優先します。週は月曜始まり。</p>`;
 }
 
-function viewMenu(root) {
-  root.innerHTML = `<section class="card list menu">
-    <a href="#stats"><span>統計<small>平均・重み付き平均・標準偏差</small></span>›</a>
-    <a href="#events"><span>イベント<small>公式イベントの確認・手で追加・修正</small></span>›</a>
-    <a href="#data"><span>データ管理<small>書き出し・読み込み・設定・全削除</small></span>›</a>
-    <a href="#about"><span>このアプリについて<small>非公式の明記・データの扱い</small></span>›</a>
-  </section>
-  <section class="card stack" id="dropSet">
-    <h2>窓から抜けた日の数え方</h2>
-    <p class="small muted">カレンダーで、今日30回(30日)の窓から抜けた日を赤枠で囲みます。囲む位置だけが変わり、予報の計算には使いません。</p>
-    <label class="check"><input type="radio" name="dropMode" value="count">回数で数える(記録の31回目)</label>
-    <label class="check"><input type="radio" name="dropMode" value="days">日数で数える(31日目)</label>
-    <label class="check" id="dropDoubleRow"><input type="checkbox" name="dropDouble">1日に2回リサーチした日は、その分を足す</label>
-    <p class="small muted" id="dropNote"></p>
-    <p class="small" id="dropPreview"></p>
-  </section>`;
-  const sec = $('#dropSet', root);
-  const sync = () => {
-    const v = DropCount.get(), today = todayYmd(), dd = DropCount.date(today);
-    $$('input[name="dropMode"]', sec).forEach(i => { i.checked = i.value === v.mode; });
-    const dbl = $('input[name="dropDouble"]', sec); dbl.checked = v.addDouble; dbl.disabled = v.mode !== 'days';
-    $('#dropDoubleRow', sec).classList.toggle('muted', v.mode !== 'days');
-    $('#dropNote', sec).textContent = v.mode === 'count'
-      ? '記録が抜けた日があると、日付がずれます(毎日記録していれば、31日目と同じです)。'
-      : v.addDouble ? '1日に記録が2件ある日は2日ぶんとして数えます。' : '記録がない日も1日として数えます。';
-    $('#dropPreview', sec).textContent = dd ? `今日抜けた日:${Calc.fmtMd(dd)}` : '今日抜けた日:まだありません(記録がたまっていません)';
-  };
-  sec.addEventListener('change', () => {
-    const mode = ($('input[name="dropMode"]:checked', sec) || {}).value || 'count';
-    DropCount.set({ mode, addDouble: $('input[name="dropDouble"]', sec).checked });
-    sync();
-  });
-  sync();
-}
-
-// ================= 窓から抜けた日(カレンダーの赤枠)の数え方 =================
+// ================= 窓から抜けた日(カレンダーの赤枠・ホームの平均)の数え方 =================
 // 表示だけの設定。保存データ(Store)とは別のキーに置き、予報の計算には使わない
 const DROP_KEY = 'sleep-type-tool-drop-count';
 const DropCount = {
   get() {
     try { const v = JSON.parse(localStorage.getItem(DROP_KEY) || 'null'); if (v && typeof v === 'object') return { mode: v.mode === 'days' ? 'days' : 'count', addDouble: !!v.addDouble }; } catch (e) { /* 読めなければ初期値 */ }
-    return { mode: 'count', addDouble: false };
+    return { mode: 'days', addDouble: true };
   },
   set(v) { try { localStorage.setItem(DROP_KEY, JSON.stringify({ mode: v.mode === 'days' ? 'days' : 'count', addDouble: !!v.addDouble })); } catch (e) { /* 保存できなくても表示は続ける */ } },
-  date(today) { return Calc.droppedDate(today, this.get()); }
+  date(today) { return Calc.droppedDate(today, this.get()); },
+  // 直近30回に入っていない「もう抜けた日」(ホームの31回目・カレンダーの赤枠・メニューの表示で共通)。
+  // 日数で数える設定のとき、記録のない日があると日数の31日目が直近30回の中に入ってしまうので、
+  // 回数の31回目より新しければ回数の31回目にそろえる。回数の31回目がまだなければ null(表示だけ。計算には使わない)
+  expired(refDate) {
+    const cnt31 = Calc.droppedDate(refDate, { mode: 'count' });
+    if (!cnt31) return null;
+    const setDay = this.date(refDate);
+    return setDay && setDay < cnt31 ? setDay : cnt31;
+  }
 };
+
+function openDropCountDialog() {
+  const old = $('#dropDlg');
+  if (old) { if (old.open) old.close(); old.remove(); }
+  const dlg = document.createElement('dialog');
+  dlg.id = 'dropDlg';
+  dlg.innerHTML = `<form method="dialog" class="stack" id="dropSet">
+    <h2>窓から抜けた日の数え方</h2>
+    <p class="small muted">ホームの平均の「31回目(窓から抜けた日)」と、カレンダーの赤枠の日付に使います。予報の計算には使いません。</p>
+    <label class="check"><input type="radio" name="dropMode" value="count">回数で数える(記録の31回目)</label>
+    <label class="check"><input type="radio" name="dropMode" value="days">日数で数える(31日目)</label>
+    <label class="check" id="dropDoubleRow"><input type="checkbox" name="dropDouble">1日に2回リサーチした日は、その分を足す</label>
+    <p class="small muted" id="dropNote"></p>
+    <p class="small" id="dropPreview"></p>
+    <div class="row end"><button value="ok" class="btn">閉じる</button></div>
+  </form>`;
+  const sync = () => {
+    const v = DropCount.get(), dd = DropCount.expired(tonightYmd());
+    $$('input[name="dropMode"]', dlg).forEach(i => { i.checked = i.value === v.mode; });
+    const dbl = $('input[name="dropDouble"]', dlg); dbl.checked = v.addDouble; dbl.disabled = v.mode !== 'days';
+    $('#dropDoubleRow', dlg).classList.toggle('muted', v.mode !== 'days');
+    $('#dropNote', dlg).textContent = v.mode === 'count'
+      ? '記録が抜けた日があると、日付がずれます(毎日記録していれば、31日目と同じです)。'
+      : v.addDouble ? '1日に記録が2件ある日は2日ぶんとして数えます。' : '記録がない日も1日として数えます。';
+    $('#dropPreview', dlg).textContent = dd ? `直近30回から抜けた日:${Calc.fmtMd(dd)}` : '直近30回から抜けた日:まだありません(記録がたまっていません)';
+  };
+  const applyLive = () => {
+    const avgBox = $('#homeAvgBody');
+    if (avgBox) avgBox.innerHTML = avgRows(tonightYmd());
+    const calList = $('#calList');
+    if (calList) {
+      const dd = DropCount.expired(tonightYmd());
+      for (const c of $$('button.day', calList)) {
+        const isDrop = c.dataset.d === dd;
+        c.classList.toggle('drop', isDrop);
+        const lbl = (c.getAttribute('aria-label') || '').replace(/ 直近30回から抜けた日/g, '');
+        c.setAttribute('aria-label', isDrop ? `${lbl} 直近30回から抜けた日` : lbl);
+      }
+    }
+  };
+  dlg.addEventListener('change', () => {
+    const mode = ($('input[name="dropMode"]:checked', dlg) || {}).value || 'days';
+    DropCount.set({ mode, addDouble: $('input[name="dropDouble"]', dlg).checked });
+    sync();
+    applyLive();
+  });
+  dlg.addEventListener('click', e => {
+    if (e.target !== dlg) return;
+    const r = dlg.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dlg.close();
+  });
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  sync();
+  showDialog(dlg, $('h2', dlg));
+}
 
 // ================= 満月(GSD)・新月(NMD)の印 =================
 // 満月・新月の日とその前後1日に付ける利用者の印。色だけに頼らず、🌕(満月)/●(新月)と文字で示す
@@ -2230,9 +2382,10 @@ function viewEvents(root) {
   return () => root.removeEventListener('click', onClick);
 }
 
-const VIEWS = { home: viewHome, bedding: viewBedding, input: viewInput, bulk: viewInput, calendar: viewCalendar, stats: viewStats, data: viewData, about: viewAbout, menu: viewMenu, events: viewEvents };
+const VIEWS = { home: viewHome, bedding: viewBedding, input: viewInput, bulk: viewInput, calendar: viewCalendar, stats: viewStats, data: viewData, about: viewAbout, events: viewEvents };
 
 Store.load();
+initAppMenu();
 applyTheme();
 const setTopbarH = () => document.documentElement.style.setProperty('--topbar-h', $('.topbar').offsetHeight + 'px');
 setTopbarH();
