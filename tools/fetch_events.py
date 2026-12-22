@@ -1,7 +1,7 @@
 """ポケモンスリープ公式サイトのニュースからイベント・キャンペーンの情報を集めて events.json に書き出す。
 
 - Python 標準ライブラリだけで動く(GitHub Actions から定期実行)
-- 取り出すのはタイトル・カテゴリ・掲載日・開催期間・URL と、睡眠タイプに関する印・ゆめのかけら/睡眠EXPの倍率だけ。本文や画像は保存しない
+- 取り出すのはタイトル・カテゴリ・掲載日・開催期間・URL と、睡眠タイプに関する印・ゆめのかけら/睡眠EXP/ねむけパワーの倍率だけ。本文や画像は保存しない
 - 一度見た記事の id は checkedIds に残し、次回からは取得しない。アクセスは間隔を空けて最小限にする
 
 使い方: python tools/fetch_events.py [出力先 events.json]
@@ -202,12 +202,35 @@ def parse_heading_days(head, all_days):
     return None
 
 
+WEEKDAY_CHARS = '月火水木金土日'  # date.weekday() の 0〜6 と同じ並び
+
+
+def parse_full_moon_table(text):
+    """「曜日ごとの『満月の日』にかかる『ねむけパワー』の倍率」の表を {曜日(0=月): 倍率, 'other': 倍率} で返す。無ければ {}"""
+    i = text.find('曜日ごとの')
+    if i < 0:
+        return {}
+    seg = text[i:i + 400]
+    table = {}
+    for m in re.finditer(r'([月火水木金土日])曜日\s*[：:]\s*(\d+(?:\.\d+)?)\s*倍', seg):
+        v = float(m.group(2))
+        table[WEEKDAY_CHARS.index(m.group(1))] = int(v) if v.is_integer() else v
+    m = re.search(r'上記以外の曜日\s*[：:]\s*(\d+(?:\.\d+)?)\s*倍', seg)
+    if m:
+        v = float(m.group(1))
+        table['other'] = int(v) if v.is_integer() else v
+    return table
+
+
 def parse_bonuses(text, start_iso, end_iso):
-    """記事のボーナス欄から日ごとのゆめのかけら倍率(リサーチ)・睡眠EXP倍率を取り出す"""
+    """記事のボーナス欄から日ごとのゆめのかけら倍率(リサーチ)・睡眠EXP倍率・ねむけパワー倍率を取り出す
+
+    ねむけパワーは、「満月の日」の項は曜日ごとの表(月4・火3・水2.5・ほか2)で決まるので、本文に表があればそちらを使う
+    (ボーナス欄の「ねむけパワー 2倍」は、その曜日の値と違うことがある)。"""
     d_start = game_date(start_iso)
     d_end = game_date(end_iso) or d_start
     if not d_start or not d_end or d_end < d_start:
-        return {}, {}
+        return {}, {}, {}
     all_days = []
     cur = d_start
     while cur <= d_end and len(all_days) < 62:
@@ -216,11 +239,15 @@ def parse_bonuses(text, start_iso, end_iso):
 
     shard_mults = {}
     exp_mults = {}
+    drowsy_mults = {}
+    moon_table = parse_full_moon_table(text)
     current_days = None
+    current_moon = False
     for ln in text.split('\n'):
         hm = re.match(r'^【([^】]+)】$', ln)
         if hm:
             current_days = parse_heading_days(hm.group(1), all_days)
+            current_moon = '満月' in hm.group(1)
             continue
         if not current_days or not ln.startswith('・'):
             continue
@@ -231,13 +258,25 @@ def parse_bonuses(text, start_iso, end_iso):
                 for d in current_days:
                     k = d.isoformat()
                     shard_mults[k] = max(shard_mults.get(k, 0), v)
+        dm = re.match(r'^・\s*ねむけパワー\s*(\d+(?:\.\d+)?)\s*倍\s*$', ln)
+        if dm:
+            v = float(dm.group(1))
+            v = int(v) if v.is_integer() else v
+            if 1 < v <= 10:
+                for d in current_days:
+                    if current_moon and moon_table:
+                        v2 = moon_table.get(d.weekday(), moon_table.get('other', v))
+                    else:
+                        v2 = v
+                    k = d.isoformat()
+                    drowsy_mults[k] = max(drowsy_mults.get(k, 0), v2)
         if '睡眠EXP' in ln and not re.search(r'アメを使用|使用量', ln):
             v = parse_mult_num(ln)
             if v:
                 for d in current_days:
                     k = d.isoformat()
                     exp_mults[k] = max(exp_mults.get(k, 0), v)
-    return dict(sorted(shard_mults.items())), dict(sorted(exp_mults.items()))
+    return dict(sorted(shard_mults.items())), dict(sorted(exp_mults.items())), dict(sorted(drowsy_mults.items()))
 
 
 def load(path):
@@ -262,18 +301,19 @@ def main():
 
     if backfill:
         for e in events.values():
-            if ('shardMults' in e and 'expMults' in e) or not e.get('url', '').startswith(ARTICLE_PREFIX):
+            if ('shardMults' in e and 'expMults' in e and 'drowsyMults' in e) or not e.get('url', '').startswith(ARTICLE_PREFIX):
                 continue
             try:
                 text = page_text(fetch(e['url']))
             except Exception as err:
                 print(f'再取得に失敗: {e["url"]}: {err}', file=sys.stderr)
                 continue
-            sm, em = parse_bonuses(text, e.get('start'), e.get('end'))
+            sm, em, dm = parse_bonuses(text, e.get('start'), e.get('end'))
             e['shardMults'] = sm
             e['expMults'] = em
+            e['drowsyMults'] = dm
             changed = True
-            print(f'補完: {e["title"]} shards={len(sm)}日 exp={len(em)}日')
+            print(f'補完: {e["title"]} shards={len(sm)}日 exp={len(em)}日 drowsy={dm}')
 
     for category, list_url in CATEGORY_PAGES.items():
         try:
@@ -298,7 +338,7 @@ def main():
                 continue
             start, end = parse_period(text, posted)
             type_free, boost = parse_types(text)
-            shard_mults, exp_mults = parse_bonuses(text, start, end)
+            shard_mults, exp_mults, drowsy_mults = parse_bonuses(text, start, end)
             events[it['id']] = {
                 'id': it['id'],
                 'title': it['title'],
@@ -311,10 +351,11 @@ def main():
                 'boostTypes': boost,
                 'shardMults': shard_mults,
                 'expMults': exp_mults,
+                'drowsyMults': drowsy_mults,
             }
             checked.append(it['id'])
             changed = True
-            print(f'追加: {it["title"]} {start} ～ {end} typeFree={type_free} boost={boost} shards={len(shard_mults)}日 exp={len(exp_mults)}日')
+            print(f'追加: {it["title"]} {start} ～ {end} typeFree={type_free} boost={boost} shards={len(shard_mults)}日 exp={len(exp_mults)}日 drowsy={len(drowsy_mults)}日')
 
     # 終了から1年以上たったものは消す(id は確認済みに残す)
     limit = today - timedelta(days=KEEP_DAYS)

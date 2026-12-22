@@ -29,6 +29,27 @@ const FIELDS = [
   { id: 'cyan-ex', emoji: '🏝️', name: 'シアンの砂浜 EX' },
 ];
 const fieldOf = id => FIELDS.find(f => f.id === id) || null;
+// 行先ごとの「3〜8匹に出会えるねむけパワーの区切り」(要素 i は (i+3) 匹に必要な値。0 番目は3匹=0から)。順は FIELDS と同じ。
+// 出典:にとよん(nitoyon)さんの pokesleep-tool(MIT License、Copyright (c) 2023-2026 nitoyon)の src/data/field.json の powers
+// と、src/util/PokemonCount.ts の getPokemonCount の考え方(ねむけパワーが powers[i] 未満になる最初の i で i+2 匹、なければ8匹)。数字と考え方だけを使っている
+const FIELD_POWERS = {
+  'greengrass': [0, 965232, 2073695, 4626380, 8331417, 19563553],
+  'cyan': [0, 1574330, 3511234, 7162381, 13488264, 30491710],
+  'taupe': [0, 1829448, 4626380, 9935824, 19563553, 43706487],
+  'snowdrop': [0, 2821380, 7162381, 15469184, 28772756, 65693395],
+  'lapis': [0, 3153520, 7730435, 16659808, 30491710, 68664246],
+  'oldgold': [0, 6010340, 14339775, 30491720, 49915500, 97371700],
+  'amber': [0, 6010340, 14339775, 30491720, 49915500, 97371700],
+  'greengrass-ex': [0, 6010340, 14339775, 30491720, 49915500, 97371700],
+  'cyan-ex': [0, 6010340, 14339775, 30491720, 49915500, 97371700],
+};
+// 行先 id とねむけパワーから出会える数(3〜8)。行先が未設定・対応がないときは null
+const encounterCount = (fieldId, power) => {
+  const powers = FIELD_POWERS[fieldId];
+  if (!powers || !Number.isFinite(power)) return null;
+  for (let i = 1; i < 6; i++) if (power < powers[i]) return i + 2;
+  return 8;
+};
 const WEEK_NOTE_MAX = 100; // 週の計画の、夜ごとのメモの文字数
 const SHARD_MULTS = [1, 1.5, 2, 2.5, 3]; // ゆめのかけらの倍率
 const EXP_MULTS = [1, 1.5, 2, 3, 4]; // 睡眠EXPの倍率

@@ -1714,13 +1714,15 @@ function openScheduleModal(initialWs, onChanged) {
           </div>
           <div class="split-energy-row">
             <input type="text" id="spEnergyInput" class="split-energy-inp" inputmode="numeric" value="${esc(fmtNum(energy))}" aria-label="カビゴンのエナジー">
-            <button type="button" class="split-cam-btn" data-sp-ocr aria-label="スクショから読み取る（準備中）" title="スクショから読み取る（準備中）">
+            <button type="button" class="split-cam-btn" data-sp-ocr aria-label="ホーム画面のスクショからエナジーを読み取る" title="ホーム画面のスクショからエナジーを読み取る">
               <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M4 8a2 2 0 0 1 2-2h2.2l1.2-1.8A1.5 1.5 0 0 1 10.6 3.5h2.8a1.5 1.5 0 0 1 1.2.7L15.8 6H18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>
                 <circle cx="12" cy="12.5" r="3.4"/>
               </svg>
             </button>
+            <input type="file" accept="image/*" hidden data-sp-ocr-file>
           </div>
+          <div class="split-ocr-box" data-sp-ocr-box hidden aria-live="polite"></div>
           <div class="split-slider-wrap">
             <input type="range" id="spEnergySlider" class="split-slider" min="${ENERGY_MIN}" max="${ENERGY_MAX}" step="50000" value="${clampNum(energy, ENERGY_MIN, ENERGY_MAX)}" aria-label="カビゴンのエナジー調整スライダー">
             <div class="split-scale"><span>10万</span><span>1,200万</span></div>
@@ -1764,7 +1766,7 @@ function openScheduleModal(initialWs, onChanged) {
               <span class="split-ses-dp" data-sp-c1dp></span>
               <span class="split-ses-formula" data-sp-c1f></span>
             </div>
-            <div class="split-ses-enc"><span>出現ポケモン</span><b>—匹</b></div>
+            <div class="split-ses-enc"><span>出現ポケモン</span><b data-sp-c1n>—匹</b></div>
             <div class="split-ses-times">
               <label class="split-ses-time-row">寝る時刻<input type="time" data-sp-bed1 value="${esc(bed1)}"></label>
               <div class="split-ses-time-row">起きる時刻<div class="split-ses-wake"><span data-sp-wake1></span><small>自動</small></div></div>
@@ -1781,13 +1783,14 @@ function openScheduleModal(initialWs, onChanged) {
               <span class="split-ses-dp" data-sp-c2dp></span>
               <span class="split-ses-formula" data-sp-c2f></span>
             </div>
-            <div class="split-ses-enc"><span>出現ポケモン</span><b>—匹</b></div>
+            <div class="split-ses-enc"><span>出現ポケモン</span><b data-sp-c2n>—匹</b></div>
             <div class="split-ses-times">
               <label class="split-ses-time-row">寝る時刻<input type="time" data-sp-bed2 value="${esc(bed2)}"></label>
               <div class="split-ses-time-row">起きる時刻<div class="split-ses-wake"><span data-sp-wake2></span><small>自動</small></div></div>
             </div>
           </article>
         </div>
+        <p class="small muted split-enc-note" data-sp-enc-note></p>
         <div class="sheet-foot">
           <button type="button" class="btn ghost" data-close>やめる</button>
           <button type="button" class="btn" data-sp-save>保存</button>
@@ -1807,6 +1810,48 @@ function openScheduleModal(initialWs, onChanged) {
       const bed1El = $('[data-sp-bed1]', dlg);
       const bed2El = $('[data-sp-bed2]', dlg);
       const clearBtn = $('[data-sp-clear]', dlg);
+      const ocrFile = $('[data-sp-ocr-file]', dlg);
+      const ocrBox = $('[data-sp-ocr-box]', dlg);
+      const camBtn = $('[data-sp-ocr]', dlg);
+
+      // エナジーを入れる(入力欄に書いたのと同じ扱い)
+      const applyEnergy = n => {
+        energy = clampNum(n, ENERGY_MIN, ENERGY_MAX);
+        energyInput.value = fmtNum(energy);
+        energyDirty = true;
+        renderSheet();
+      };
+      // ホーム画面のスクショから総エナジーを読む。自信があって範囲内ならそのまま入れ、そうでなければ入れる前に確かめる
+      ocrFile.addEventListener('change', async () => {
+        const f = ocrFile.files && ocrFile.files[0];
+        if (!f) return;
+        camBtn.disabled = true;
+        ocrBox.hidden = false;
+        ocrBox.innerHTML = '<p class="small">読み取り中です…(はじめては読み取りの部品を読み込むので、少し時間がかかります)</p>';
+        try {
+          const r = await Ocr.readEnergyFile(f);
+          if (!dlg.isConnected) return;
+          const n = r.total;
+          const inRange = n != null && n >= ENERGY_MIN && n <= ENERGY_MAX;
+          if (inRange && r.sure) {
+            applyEnergy(n);
+            ocrBox.innerHTML = `<p class="small">読み取って入れました: <b>${esc(fmtNum(n))}</b>(違うときは欄で直せます)</p>`;
+          } else if (n == null) {
+            ocrBox.innerHTML = '<p class="small err">エナジーを読み取れませんでした。ホーム画面(カビゴンの総エナジーが上に写っているもの)を選んでください。</p>';
+          } else {
+            const why = !inRange ? `${esc(fmtNum(n))} は ${esc(fmtNum(ENERGY_MIN))}〜${esc(fmtNum(ENERGY_MAX))} の範囲の外です。` : '読み取りに自信がありません。';
+            ocrBox.innerHTML = `<p class="small">${why}写真と見比べて確かめてください。</p>
+              ${r.crop ? `<img class="split-ocr-crop" alt="読み取った場所" src="${esc(r.crop)}">` : ''}
+              <p class="small">読み取り結果: <b>${esc(fmtNum(n))}</b></p>
+              <div class="split-ocr-act">
+                <button type="button" class="btn ghost" data-sp-ocr-no>入れない</button>
+                ${inRange ? `<button type="button" class="btn" data-sp-ocr-ok="${n}">この値を入れる</button>` : ''}
+              </div>`;
+          }
+        } catch (err) {
+          if (dlg.isConnected) ocrBox.innerHTML = '<p class="small err">読み取れませんでした。通信できない状態でも使えますが、はじめての読み込みにはネットが要ります。</p>';
+        } finally { camBtn.disabled = false; }
+      });
 
       const renderCaller = () => {
         const wp = Store.weekPlan(curWs);
@@ -1851,6 +1896,14 @@ function openScheduleModal(initialWs, onChanged) {
         $('[data-sp-c2dp]', dlg).textContent = fmtNum(dp2);
         $('[data-sp-c1f]', dlg).textContent = `${fmtNum(energy)}×${score1}×${mult}`;
         $('[data-sp-c2f]', dlg).textContent = `${fmtNum(energy)}×${score2}×${mult}`;
+        // 出現ポケモンの数:行先(週間スケジュール)のフィールドと、そのカードのねむけパワーから決まる
+        const fieldId = (Store.weekPlan(curWs) || {}).field || '';
+        const n1 = encounterCount(fieldId, energy * score1 * mult), n2 = encounterCount(fieldId, energy * score2 * mult); // 丸めずに数える
+        $('[data-sp-c1n]', dlg).textContent = n1 == null ? '—匹' : `${n1}匹`;
+        $('[data-sp-c2n]', dlg).textContent = n2 == null ? '—匹' : `${n2}匹`;
+        $('[data-sp-enc-note]', dlg).textContent = n1 == null
+          ? (fieldId ? '出現ポケモンの数は、この行先では出せません。' : '出現ポケモンの数は、週間スケジュールの「行先」を決めると出ます。')
+          : `出現ポケモンの数は ${fieldOf(fieldId).name} のねむけパワーの区切りで数えています。`;
         $('[data-sp-wake1]', dlg).textContent = calcWake(bed1, dur1);
         $('[data-sp-wake2]', dlg).textContent = calcWake(bed2, dur2);
 
@@ -1978,7 +2031,14 @@ function openScheduleModal(initialWs, onChanged) {
 
       dlg.addEventListener('click', e => {
         if (e.target.closest('[data-close]')) { closeDlg(); return; }
-        if (e.target.closest('[data-sp-ocr]')) return; // OCR準備中の置き場所
+        if (e.target.closest('[data-sp-ocr]')) { ocrFile.value = ''; ocrFile.click(); return; }
+        const ocrOk = e.target.closest('[data-sp-ocr-ok]');
+        if (ocrOk) {
+          applyEnergy(Number(ocrOk.dataset.spOcrOk));
+          ocrBox.hidden = true;
+          return;
+        }
+        if (e.target.closest('[data-sp-ocr-no]')) { ocrBox.hidden = true; return; }
         const dayBtn = e.target.closest('[data-sp-day]');
         if (dayBtn) {
           const nd = dayBtn.dataset.spDay;
@@ -2661,6 +2721,17 @@ function viewAbout(root) {
       <li>「今夜の寝具」の「昨夜のふりかえり」は、場所を登録してあるときだけ、昨夜と前の晩の気温(気象庁アメダスの1時間ごとの値と観測地点の名前)をこの端末に保存して比べます。必要なときだけ気象庁へ通信し(送るのは地点の番号と日付だけ)、値がそろった晩は二度と取りに行きません。この保存も端末の中だけで、書き出しには入らず、全削除で消えます。</li>
       <li>「今夜の寝具」の気温のしきい値(寒い・暑い)も、この端末の中にだけ保存します。書き出しには入らず、全削除で消えます。</li>
       <li>「今夜の寝具」の出典:天気は <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Weather data by Open-Meteo.com</a>(<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>)、郵便番号から住所は <a href="https://zipcloud.ibsnet.co.jp/" target="_blank" rel="noopener noreferrer">zipcloud</a>、住所から位置は国土地理院の住所検索、昨夜の実測は<a href="https://www.jma.go.jp/jma/index.html" target="_blank" rel="noopener noreferrer">気象庁</a>のアメダス(出典:気象庁ホームページ。気温・湿度・風から体感温度を計算するなど、加工して作成)です。</li>
+      <li>分割睡眠の計算シートの「出現ポケモンの数」は、にとよんさんの <a href="https://github.com/nitoyon/pokesleep-tool" target="_blank" rel="noopener noreferrer">pokesleep-tool</a>(MIT License、Copyright (c) 2023-2026 nitoyon)の、フィールドごとの「ねむけパワーの区切り」の数字(src/data/field.json の powers)と、数の決め方(src/util/PokemonCount.ts の考え方)を使っています。
+        <details><summary>ライセンス全文(MIT License)</summary><pre class="small" style="white-space:pre-wrap;margin:.4em 0 0">MIT License
+
+Copyright (c) 2023-2026 nitoyon
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</pre></details></li>
+      <li>カビゴンのエナジーの読み取り(ホーム画面の総エナジー)は、作者の自作アプリ IV Importer・編成ナビの読み取りを元にしています。文字認識は同梱の Tesseract.js で、端末の中だけで行います。</li>
       <li>ログイン・アクセス解析・広告はありません。</li>
       <li>ブラウザのデータを消すと記録も消えます。<a href="#data">データ管理</a>で定期的に書き出してください。</li>
     </ul>
@@ -2810,7 +2881,11 @@ function viewEvents(root) {
   }
 
   function render() {
-    const all = Events.list(true);
+    // 掲載日(postedAt。手入力は開始日)の新しい順、同じ日は開始日の新しい順
+    const all = Events.list(true).slice().sort((a, b) => {
+      const pa = a.postedAt || a.from || '', pb = b.postedAt || b.from || '';
+      return pa !== pb ? (pa < pb ? 1 : -1) : (a.from || '') < (b.from || '') ? 1 : (a.from || '') > (b.from || '') ? -1 : 0;
+    });
     const cur = editing ? all.find(e => e.id === editing) : null;
     const today = todayYmd();
     const items = all.map(e => `<div class="ev-item ${e.hidden ? 'hidden-ev' : ''}" data-id="${esc(e.id)}">

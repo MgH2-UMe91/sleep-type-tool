@@ -191,6 +191,21 @@ const Ocr = (() => {
   function loadScript(src) {
     return new Promise((ok, ng) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => ng(new Error('読み込み失敗: ' + src)); document.head.append(s); });
   }
+  // 数字だけを読むワーカー(英語の学習データだけ。日本語は読み込まない)。getWorkers と共有する
+  let digitsPromise = null;
+  function getDigitsWorker() {
+    if (digitsPromise) return digitsPromise;
+    digitsPromise = (async () => {
+      if (!window.Tesseract) await loadScript('vendor/tesseract.min.js');
+      const abs = p => new URL(p, location.href).href;
+      const opt = { workerPath: abs('vendor/worker.min.js'), corePath: abs('vendor/core'), langPath: abs('vendor/lang'), workerBlobURL: false };
+      const digits = await Tesseract.createWorker('eng', 1, opt);
+      await digits.setParameters({ tessedit_char_whitelist: '0123456789%:', tessedit_pageseg_mode: '7' });
+      return digits;
+    })();
+    digitsPromise.catch(() => { digitsPromise = null; });
+    return digitsPromise;
+  }
   function getWorkers() {
     if (workersPromise) return workersPromise;
     workersPromise = (async () => {
@@ -198,8 +213,7 @@ const Ocr = (() => {
       const abs = p => new URL(p, location.href).href;
       // workerBlobURL: false … 文字認識の部品をページと同じ場所から直接読み、オフライン用のキャッシュ(sw.js)から出せるようにする
       const opt = { workerPath: abs('vendor/worker.min.js'), corePath: abs('vendor/core'), langPath: abs('vendor/lang'), workerBlobURL: false };
-      const digits = await Tesseract.createWorker('eng', 1, opt);
-      await digits.setParameters({ tessedit_char_whitelist: '0123456789%:', tessedit_pageseg_mode: '7' });
+      const digits = await getDigitsWorker();
       const jpn = await Tesseract.createWorker('jpn', 1, opt);
       await jpn.setParameters({ tessedit_pageseg_mode: '7' });
       return { digits, jpn };
@@ -347,5 +361,91 @@ const Ocr = (() => {
     } finally { URL.revokeObjectURL(url); }
   }
 
-  return { analyze, analyzeFile, getWorkers };
+  // ---------- ホーム画面のカビゴンの総エナジー ----------
+  // 出どころ(SOURCE.md と同じ形):
+  //   元      … 作者の自作アプリ IV Importer・編成ナビ(pksl-energy-opt)の読み取り(編成ナビの ocr/screens.js の readHomeScreen まわり:
+  //             loadPixels・polarity・readTotal・totalFrom)。画像の切り抜き(cropBelow)は、このアプリ用に書き直した
+  //   このアプリでの変更 … 総エナジーの読み取りだけを写した(時刻・料理一覧・食材の画面は含まない)。
+  //             Tesseract の準備はこのファイルの getWorkers/getDigitsWorker を使う(vendor/ に同梱、外部へは読みに行かない)
+  //   位置は画面の幅に対する割合(iPhone 幅1170の見本で測り、Android 1080x2424 でも同じだった)
+  const digitsOf = t => String(t).normalize('NFKC').replace(/[Oo〇]/g, '0').replace(/[lI|｜]/g, '1');
+  // 3桁ごとのカンマが入った、いちばん大きな数
+  function totalFrom(text) {
+    const nums = (digitsOf(text).match(/\d{1,3}(?:[,，]\d{3})+|\d{4,9}/g) || []).map(t => Number(t.replace(/[,，]/g, '')));
+    return nums.length ? Math.max(...nums) : null;
+  }
+  // 幅が1053より小さい画像(縮んだJPEGなど)は1170に広げてから読む
+  function loadPixelsUp(img) {
+    const c = document.createElement('canvas');
+    const f = img.naturalWidth < 1053 ? 1170 / img.naturalWidth : 1;
+    c.width = Math.round(img.naturalWidth * f); c.height = Math.round(img.naturalHeight * f);
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    return { c, W: c.width, H: c.height, d: ctx.getImageData(0, 0, c.width, c.height).data };
+  }
+  // 画像の指定範囲を切り出し、地より暗い字を黒・それ以外を白にして、高さ targetH まで拡大した canvas を返す
+  // (地の明るさ=範囲の中央値と、暗いほう3%の中間をしきい値にする。色の濃いものは字にしない)
+  function cropBelow(P, box, targetH) {
+    const sx = Math.max(0, Math.round(box.x0)), sy = Math.max(0, Math.round(box.y0));
+    const w = Math.max(1, Math.min(P.W, Math.round(box.x1)) - sx), h = Math.max(1, Math.min(P.H, Math.round(box.y1)) - sy);
+    const tmp = document.createElement('canvas');
+    tmp.width = w; tmp.height = h;
+    const tctx = tmp.getContext('2d', { willReadFrequently: true });
+    tctx.drawImage(P.c, sx, sy, w, h, 0, 0, w, h);
+    const img = tctx.getImageData(0, 0, w, h), px = img.data;
+    const lum = new Float32Array(w * h);
+    for (let i = 0; i < lum.length; i++) lum[i] = luma(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
+    const sorted = Float32Array.from(lum).sort();
+    const thr = (sorted[sorted.length >> 1] + sorted[Math.floor(sorted.length * 0.03)]) / 2;
+    for (let i = 0; i < lum.length; i++) {
+      const o = i * 4, colorful = Math.max(px[o], px[o + 1], px[o + 2]) - Math.min(px[o], px[o + 1], px[o + 2]) >= 60;
+      const v = lum[i] < thr && !colorful ? 0 : 255;
+      px[o] = px[o + 1] = px[o + 2] = v; px[o + 3] = 255;
+    }
+    tctx.putImageData(img, 0, 0);
+    const scale = Math.max(1, targetH / h), margin = 14;
+    const out = document.createElement('canvas');
+    out.width = Math.round(w * scale) + margin * 2; out.height = Math.round(h * scale) + margin * 2;
+    const octx = out.getContext('2d');
+    octx.fillStyle = '#fff'; octx.fillRect(0, 0, out.width, out.height);
+    octx.drawImage(tmp, margin, margin, Math.round(w * scale), Math.round(h * scale));
+    return out;
+  }
+  // 総エナジー:切り抜きを少しずつ変えた3通りで読んで多数決(2回以上同じなら確か)。拡大はしない(暗い画面で「3」を「5」と読むことがあった)
+  async function readEnergyPixels(P) {
+    const digits = await getDigitsWorker();
+    const W = P.W, up = Math.max(1, 1170 / W);
+    const boxes = [
+      { x0: 0.655 * W, y0: 0.17 * W, x1: 0.915 * W, y1: 0.235 * W },
+      { x0: 0.66 * W, y0: 0.175 * W, x1: 0.91 * W, y1: 0.228 * W },
+      { x0: 0.65 * W, y0: 0.165 * W, x1: 0.92 * W, y1: 0.24 * W },
+    ];
+    await digits.setParameters({ tessedit_char_whitelist: '0123456789,' });
+    const reads = [];
+    try {
+      for (const b of boxes) {
+        const text = (await digits.recognize(cropBelow(P, b, (b.y1 - b.y0) * up))).data.text;
+        reads.push({ text, total: totalFrom(text) });
+      }
+    } finally { await digits.setParameters({ tessedit_char_whitelist: '0123456789%:' }); }
+    const count = new Map();
+    for (const r of reads) if (r.total != null) count.set(r.total, (count.get(r.total) || 0) + 1);
+    let best = null;
+    for (const [v, n] of count) if (!best || n > best.n) best = { v, n };
+    // 確認用の切り抜き(読み取った場所の画像。端末の中で表示するだけ)
+    const bx = boxes[0], cw = Math.round(bx.x1 - bx.x0), ch = Math.round(bx.y1 - bx.y0), cv = document.createElement('canvas');
+    cv.width = cw; cv.height = ch;
+    cv.getContext('2d').drawImage(P.c, Math.round(bx.x0), Math.round(bx.y0), cw, ch, 0, 0, cw, ch);
+    return { total: best ? best.v : null, sure: !!best && best.n >= 2, text: reads.map(r => r.text.trim()).join(' / '), crop: cv.toDataURL('image/jpeg', 0.85) };
+  }
+  async function readEnergyFile(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((ok, ng) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ng(new Error('画像を開けませんでした')); im.src = url; });
+      return await readEnergyPixels(loadPixelsUp(img));
+    } finally { URL.revokeObjectURL(url); }
+  }
+
+  return { analyze, analyzeFile, getWorkers, readEnergyFile, totalFrom };
 })();

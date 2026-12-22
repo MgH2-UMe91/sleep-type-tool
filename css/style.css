@@ -1095,3 +1095,12 @@ body.has-fab main { padding-bottom: 88px; }
 .aim-t.t-uto, .aim-t.t-suya, .aim-t.t-gus, .aim-t.t-none { background: transparent; }
 .aim-t.t-uto[aria-pressed="true"] { background: var(--t-uto); } .aim-t.t-suya[aria-pressed="true"] { background: var(--t-suya); }
 .aim-t.t-gus[aria-pressed="true"] { background: var(--t-gus); } .aim-t.t-none[aria-pressed="true"] { background: var(--t-none); }
+
+/* 分割シート:エナジーの読み取り */
+.split-ocr-box { margin: 6px 0 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.split-ocr-box p { margin: 2px 0; }
+.split-ocr-box .err { color: var(--err); }
+.split-ocr-crop { display: block; max-width: 100%; height: auto; margin: 6px 0; border-radius: 6px; background: #fff; }
+.split-ocr-act { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; }
+.split-ocr-act .btn { min-height: 40px; }
+.split-enc-note { margin: 6px 2px 0; }

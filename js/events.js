@@ -40,6 +40,7 @@ const Events = (() => {
       id: String(e.id), title: String(e.title).slice(0, 200), category: e.category ? String(e.category).slice(0, 40) : '',
       start: isIsoTime(e.start) ? e.start : null, end: isIsoTime(e.end) ? e.end : null,
       url: isHttpUrl(e.url) ? e.url : '',
+      postedAt: isYmd(e.postedAt) ? e.postedAt : '', // 掲載日(メニューの一覧の並びに使う)
       typeFree: !!e.typeFree,
       boostTypes: Array.isArray(e.boostTypes) ? e.boostTypes.filter(k => KINDS.includes(k)) : [],
       shardMults: cleanMultMap(e.shardMults),
