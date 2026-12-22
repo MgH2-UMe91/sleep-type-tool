@@ -1442,6 +1442,7 @@ function recentCustomIncenses() {
 // 指定日の自動倍率(events.json の公式イベント倍率)。複数重複時は公式仕様どおり最大値
 function autoMult(kind, day) {
   if (kind === 'shards') return Events.multOn(day, 'shardMults');
+  if (kind === 'drowsyMult') return Events.multOn(day, 'drowsyMults');
   return Events.multOn(day, 'expMults'); // 公式記事から取った events.json の倍率だけを使う(満月の計算では足さない)
 }
 // 手動上書きがあればそれを優先し、なければイベント自動倍率を返す
@@ -1604,89 +1605,436 @@ function openScheduleModal(initialWs, onChanged) {
   }
 
   function openRatioPicker(day, ws) {
-    const wp = Store.weekPlan(ws);
-    const curP1 = wp && wp.splitPct && wp.splitPct[day] != null ? wp.splitPct[day] : null;
-    const savePct = p1 => {
-      const prev = (Store.weekPlan(ws) || {}).splitPct || {};
-      const next = { ...prev };
-      if (p1 == null) delete next[day]; else next[day] = p1;
-      try {
-        Store.updateWeekPlan(ws, { splitPct: next });
-        markChanged();
-        toast(p1 == null ? `${fmtDate(day)}の割合を解除しました` : `${fmtDate(day)}の割合を ${p1}:${100 - p1} にしました`);
-        return true;
-      } catch (err) { toast('保存できませんでした'); return false; }
+    const FULL_SLEEP_MIN = 510; // 8時間30分
+    const DEFAULT_BED1 = '13:30';
+    const DEFAULT_BED2 = '23:30';
+    const DEFAULT_SCORE1 = 70;
+    const savedEnergy = Store.get().snorlaxEnergy;
+    let curDay = day;
+    let curWs = ws || mondayOf(day);
+    let energy = savedEnergy != null ? savedEnergy : DEFAULT_SNORLAX_ENERGY;
+    let mult = 1;
+    let score1 = DEFAULT_SCORE1;
+    let bed1 = DEFAULT_BED1;
+    let bed2 = DEFAULT_BED2;
+    let dayDirty = false;
+    let energyDirty = false;
+    let bed1Set = false; // 本人が入れた(または保存済みの)寝る時刻だけ保存する
+    let bed2Set = false;
+    let hasRatio = false; // その日に割合が保存されているか
+
+    const loadDay = d => {
+      const w = mondayOf(d);
+      const wp = Store.weekPlan(w);
+      curDay = d;
+      curWs = w;
+      mult = effectiveMult('drowsyMult', d).val;
+      score1 = (wp && wp.splitPct && wp.splitPct[d] != null) ? wp.splitPct[d] : DEFAULT_SCORE1;
+      bed1 = (wp && wp.splitBed1 && wp.splitBed1[d]) || DEFAULT_BED1;
+      bed2 = (wp && wp.splitBed2 && wp.splitBed2[d]) || DEFAULT_BED2;
+      bed1Set = !!(wp && wp.splitBed1 && wp.splitBed1[d]);
+      bed2Set = !!(wp && wp.splitBed2 && wp.splitBed2[d]);
+      hasRatio = !!(wp && wp.splitPct && wp.splitPct[d] != null);
+      dayDirty = false;
+      energyDirty = false;
     };
-    const presets = [99, 80, 70, 50];
+    loadDay(day);
+
+    const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const fmtNum = n => Math.round(n).toLocaleString('ja-JP');
+    const calcWake = (bedStr, addMin) => {
+      const hm = normHm(bedStr);
+      if (!hm) return '—';
+      const [h, m] = hm.split(':').map(Number);
+      const total = (h * 60 + m + addMin) % 1440;
+      return `${pad2(Math.floor(total / 60))}:${pad2(total % 60)}`;
+    };
+    const parseEnergy = raw => {
+      const norm = String(raw || '')
+        .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+        .replace(/[．。]/g, '.')
+        .replace(/[,，、\s]/g, '');
+      const man = norm.match(/^(\d+(?:\.\d+)?)万(\d{0,4})$/); // 380万 / 5000万 / 380.5万 / 380万5000
+      if (man) {
+        const n = Math.round(Number(man[1]) * 10000) + (man[2] ? Number(man[2]) : 0);
+        return Number.isFinite(n) ? n : null;
+      }
+      const half = norm.replace(/[^\d]/g, '');
+      if (!half) return null;
+      const n = Number(half);
+      return Number.isFinite(n) ? n : null;
+    };
+
+    const commitDay = forceDaySave => {
+      try {
+        if (energyDirty || forceDaySave) {
+          Store.setSnorlaxEnergy(energy);
+        }
+        // エナジーだけの変更や、割合のない日を開いただけの保存では、その日の値は書かない
+        if (dayDirty) {
+          const prevPlan = Store.weekPlan(curWs) || {};
+          const nextPct = { ...(prevPlan.splitPct || {}) };
+          nextPct[curDay] = score1;
+          const nextDp = { ...(prevPlan.drowsyMult || {}) };
+          if (mult === autoMult('drowsyMult', curDay)) delete nextDp[curDay]; else nextDp[curDay] = mult;
+          const nextB1 = { ...(prevPlan.splitBed1 || {}) };
+          const nb1 = normHm(bed1);
+          if (nb1 && bed1Set) nextB1[curDay] = nb1; else delete nextB1[curDay];
+          const nextB2 = { ...(prevPlan.splitBed2 || {}) };
+          const nb2 = normHm(bed2);
+          if (nb2 && bed2Set) nextB2[curDay] = nb2; else delete nextB2[curDay];
+          Store.updateWeekPlan(curWs, { splitPct: nextPct, drowsyMult: nextDp, splitBed1: nextB1, splitBed2: nextB2 });
+        }
+        markChanged();
+        render();
+        if (dayDirty) hasRatio = true;
+        dayDirty = false;
+        energyDirty = false;
+        return true;
+      } catch (err) {
+        toast('保存できませんでした');
+        return false;
+      }
+    };
+
     openSheet('ratioSheet', `
-      <div class="wc-sheet-head">
-        <h2>${fmtDate(day)}の割合</h2>
-        <button type="button" class="wc-clear-btn" data-ratio-clear ${curP1 != null ? '' : 'disabled'}>外す</button>
-      </div>
-      <p class="small muted">片方を入れるともう片方が自動で合計100%になります。</p>
-      <div class="wc-ratio-presets">
-        ${presets.map(v => `<button type="button" class="wc-pick-btn num" data-ratio-preset="${v}" aria-pressed="${curP1 === v}">${v}:${100 - v}</button>`).join('')}
-      </div>
-      <form class="stack" data-ratio-form novalidate>
-        <div class="wc-ratio-inputs">
-          <label class="f">1回目 (%)<input type="number" name="p1" inputmode="numeric" min="1" max="99" placeholder="例: 80" value="${curP1 != null ? curP1 : ''}"></label>
-          <span class="wc-ratio-colon" aria-hidden="true">:</span>
-          <label class="f">2回目 (%)<input type="number" name="p2" inputmode="numeric" min="1" max="99" placeholder="例: 20" value="${curP1 != null ? 100 - curP1 : ''}"></label>
+      <div class="split-wrap" data-sp-wrap>
+        <div class="split-caller">
+          <div class="split-caller-grid" data-sp-caller></div>
         </div>
-        <p class="msg" data-ratio-msg></p>
+        <div class="wc-sheet-head">
+          <h2 data-sp-title>${fmtDate(curDay)}の分割</h2>
+          <button type="button" class="wc-clear-btn" data-sp-clear>外す</button>
+          <button type="button" class="wc-close" data-close aria-label="閉じる">✕</button>
+        </div>
+        <div class="split-sec">
+          <div class="split-sec-head">
+            <label class="split-sec-lbl" for="spEnergyInput">カビゴンのエナジー</label>
+            <span class="split-sec-sub">10万〜1,200万</span>
+          </div>
+          <div class="split-energy-row">
+            <input type="text" id="spEnergyInput" class="split-energy-inp" inputmode="numeric" value="${esc(fmtNum(energy))}" aria-label="カビゴンのエナジー">
+            <button type="button" class="split-cam-btn" data-sp-ocr aria-label="スクショから読み取る（準備中）" title="スクショから読み取る（準備中）">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 8a2 2 0 0 1 2-2h2.2l1.2-1.8A1.5 1.5 0 0 1 10.6 3.5h2.8a1.5 1.5 0 0 1 1.2.7L15.8 6H18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>
+                <circle cx="12" cy="12.5" r="3.4"/>
+              </svg>
+            </button>
+          </div>
+          <div class="split-slider-wrap">
+            <input type="range" id="spEnergySlider" class="split-slider" min="${ENERGY_MIN}" max="${ENERGY_MAX}" step="50000" value="${clampNum(energy, ENERGY_MIN, ENERGY_MAX)}" aria-label="カビゴンのエナジー調整スライダー">
+            <div class="split-scale"><span>10万</span><span>1,200万</span></div>
+          </div>
+        </div>
+        <div class="split-sec">
+          <div class="split-sec-head">
+            <span class="split-sec-lbl">ねむけパワー倍率</span>
+          </div>
+          <div class="wc-pick-grid split-dp-grid" role="group" aria-label="ねむけパワー倍率">
+            ${DP_MULTS.map(m => `<button type="button" class="wc-pick-btn dp-${String(m).replace('.', '_')}" data-sp-mult="${m}" aria-pressed="${mult === m}">${m}倍</button>`).join('')}
+          </div>
+        </div>
+        <div class="split-sec">
+          <div class="split-sec-head">
+            <span class="split-sec-lbl">スコアの分け方</span>
+            <span class="split-sec-sub">左右にドラッグ（合計100）</span>
+          </div>
+          <div class="split-ctrl">
+            <span class="split-num s1" data-sp-s1></span>
+            <div class="split-bar" data-sp-bar role="slider" tabindex="0" aria-label="1回目のスコア配分" aria-valuemin="1" aria-valuemax="99" aria-valuenow="${score1}">
+              <div class="split-track">
+                <div class="split-seg1" data-sp-seg1></div>
+                <div class="split-seg2"></div>
+              </div>
+              <div class="split-thumb" data-sp-thumb></div>
+            </div>
+            <span class="split-num s2" data-sp-s2></span>
+          </div>
+          <div class="split-hint"><span>1回目</span><span>2回目</span></div>
+        </div>
+        <div class="split-ses-grid">
+          <article class="split-ses-card is-1" aria-label="1回目の睡眠">
+            <div class="split-ses-head">
+              <span class="split-ses-badge">1回目</span>
+              <span class="split-ses-mult" data-sp-c1m></span>
+            </div>
+            <div class="split-ses-summary" data-sp-c1s></div>
+            <div class="split-ses-metric">
+              <span class="split-ses-metric-lbl">ねむけパワー</span>
+              <span class="split-ses-dp" data-sp-c1dp></span>
+              <span class="split-ses-formula" data-sp-c1f></span>
+            </div>
+            <div class="split-ses-enc"><span>出現ポケモン</span><b>—匹</b></div>
+            <div class="split-ses-times">
+              <label class="split-ses-time-row">寝る時刻<input type="time" data-sp-bed1 value="${esc(bed1)}"></label>
+              <div class="split-ses-time-row">起きる時刻<div class="split-ses-wake"><span data-sp-wake1></span><small>自動</small></div></div>
+            </div>
+          </article>
+          <article class="split-ses-card is-2" aria-label="2回目の睡眠">
+            <div class="split-ses-head">
+              <span class="split-ses-badge">2回目</span>
+              <span class="split-ses-mult" data-sp-c2m></span>
+            </div>
+            <div class="split-ses-summary" data-sp-c2s></div>
+            <div class="split-ses-metric">
+              <span class="split-ses-metric-lbl">ねむけパワー</span>
+              <span class="split-ses-dp" data-sp-c2dp></span>
+              <span class="split-ses-formula" data-sp-c2f></span>
+            </div>
+            <div class="split-ses-enc"><span>出現ポケモン</span><b>—匹</b></div>
+            <div class="split-ses-times">
+              <label class="split-ses-time-row">寝る時刻<input type="time" data-sp-bed2 value="${esc(bed2)}"></label>
+              <div class="split-ses-time-row">起きる時刻<div class="split-ses-wake"><span data-sp-wake2></span><small>自動</small></div></div>
+            </div>
+          </article>
+        </div>
         <div class="sheet-foot">
-          <button type="button" class="btn ghost" data-close>閉じる</button>
-          <button type="submit" class="btn">決定</button>
+          <button type="button" class="btn ghost" data-close>やめる</button>
+          <button type="button" class="btn" data-sp-save>保存</button>
         </div>
-      </form>`, (dlg, closeDlg) => {
-      const form = $('[data-ratio-form]', dlg), in1 = form.p1, in2 = form.p2, msg = $('[data-ratio-msg]', dlg);
-      const parseIntPct = s => {
-        const t = String(s ?? '').trim();
-        if (t === '') return null;
-        const n = Number(t);
-        return Number.isInteger(n) && n >= 1 && n <= 99 ? n : NaN;
+      </div>`, (dlg, closeDlg) => {
+      dlg.classList.add('split-sheet');
+      const wrap = $('[data-sp-wrap]', dlg);
+      const callerGrid = $('[data-sp-caller]', dlg);
+      const titleEl = $('[data-sp-title]', dlg);
+      const energyInput = $('#spEnergyInput', dlg);
+      const energySlider = $('#spEnergySlider', dlg);
+      const s1El = $('[data-sp-s1]', dlg);
+      const s2El = $('[data-sp-s2]', dlg);
+      const splitBar = $('[data-sp-bar]', dlg);
+      const splitSeg1 = $('[data-sp-seg1]', dlg);
+      const splitThumb = $('[data-sp-thumb]', dlg);
+      const bed1El = $('[data-sp-bed1]', dlg);
+      const bed2El = $('[data-sp-bed2]', dlg);
+      const clearBtn = $('[data-sp-clear]', dlg);
+
+      const renderCaller = () => {
+        const wp = Store.weekPlan(curWs);
+        const wDays = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(curWs, i));
+        const dayBtns = wDays.map(d => {
+          const dt = parseYmd(d), dow = dt.getDay();
+          const cls = dow === 6 ? 'sat' : dow === 0 ? 'sun' : '';
+          return `<button type="button" class="split-day ${cls} ${d === curDay ? 'is-cursor' : ''}" data-sp-day="${d}" aria-pressed="${d === curDay}">${WD[dow]}<b>${dt.getDate()}</b></button>`;
+        }).join('');
+        const ratioBtns = wDays.map(d => {
+          const p1 = wp && wp.splitPct && wp.splitPct[d] != null ? wp.splitPct[d] : null;
+          return `<button type="button" class="split-ratio ${p1 != null ? 'has-val' : ''} ${d === curDay ? 'is-selected' : ''}" data-sp-day="${d}" aria-pressed="${d === curDay}">${p1 != null ? `${p1}%` : '—'}</button>`;
+        }).join('');
+        callerGrid.innerHTML = `<span></span>${dayBtns}<div class="wc-rowlbl">割合</div>${ratioBtns}`;
       };
-      in1.addEventListener('input', () => {
-        msg.textContent = ''; msg.className = 'msg';
-        const n = parseIntPct(in1.value);
-        if (n === null) in2.value = '';
-        else if (!Number.isNaN(n)) in2.value = String(100 - n);
-      });
-      in2.addEventListener('input', () => {
-        msg.textContent = ''; msg.className = 'msg';
-        const n = parseIntPct(in2.value);
-        if (n === null) in1.value = '';
-        else if (!Number.isNaN(n)) in1.value = String(100 - n);
-      });
-      dlg.addEventListener('click', e => {
-        if (e.target.closest('[data-close]')) { closeDlg(); return; }
-        const clr = e.target.closest('[data-ratio-clear]');
-        if (clr && !clr.disabled) { if (savePct(null)) { closeDlg(); render(); } return; }
-        const pre = e.target.closest('[data-ratio-preset]');
-        if (pre) { if (savePct(Number(pre.dataset.ratioPreset))) { closeDlg(); render(); } }
-      });
-      form.addEventListener('submit', e => {
-        e.preventDefault();
-        const n1 = parseIntPct(in1.value);
-        if (n1 === null) { if (savePct(null)) { closeDlg(); render(); } return; }
-        if (Number.isNaN(n1)) {
-          msg.className = 'msg err'; msg.textContent = '1〜99の整数で入れてください(分割しないときは「外す」)。';
+
+      const renderSheet = () => {
+        const score2 = 100 - score1;
+        const dur1 = Math.round(score1 * FULL_SLEEP_MIN / 100);
+        const dur2 = Math.round(score2 * FULL_SLEEP_MIN / 100);
+        const dp1 = Math.round(energy * score1 * mult);
+        const dp2 = Math.round(energy * score2 * mult);
+
+        titleEl.textContent = `${fmtDate(curDay)}の分割`;
+        clearBtn.disabled = !hasRatio;
+        energySlider.value = String(clampNum(energy, ENERGY_MIN, ENERGY_MAX));
+        const pct = clampNum(((energy - ENERGY_MIN) / (ENERGY_MAX - ENERGY_MIN)) * 100, 0, 100);
+        energySlider.style.setProperty('--range-bg', `linear-gradient(90deg, var(--accent) 0%, var(--accent) ${pct}%, var(--surface-2) ${pct}%, var(--surface-2) 100%)`);
+
+        $$('[data-sp-mult]', dlg).forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.spMult) === mult)));
+        s1El.textContent = String(score1);
+        s2El.textContent = String(score2);
+        splitSeg1.style.width = `${score1}%`;
+        splitThumb.style.left = `${score1}%`;
+        splitBar.setAttribute('aria-valuenow', String(score1));
+
+        $('[data-sp-c1m]', dlg).textContent = `×${mult}`;
+        $('[data-sp-c2m]', dlg).textContent = `×${mult}`;
+        $('[data-sp-c1s]', dlg).textContent = `${score1}点・${fmtMinJa(dur1)}`;
+        $('[data-sp-c2s]', dlg).textContent = `${score2}点・${fmtMinJa(dur2)}`;
+        $('[data-sp-c1dp]', dlg).textContent = fmtNum(dp1);
+        $('[data-sp-c2dp]', dlg).textContent = fmtNum(dp2);
+        $('[data-sp-c1f]', dlg).textContent = `${fmtNum(energy)}×${score1}×${mult}`;
+        $('[data-sp-c2f]', dlg).textContent = `${fmtNum(energy)}×${score2}×${mult}`;
+        $('[data-sp-wake1]', dlg).textContent = calcWake(bed1, dur1);
+        $('[data-sp-wake2]', dlg).textContent = calcWake(bed2, dur2);
+
+        renderCaller();
+      };
+
+      const switchDay = (nextDay, dir = 0) => {
+        if (nextDay === curDay) return;
+        if (dayDirty || energyDirty) {
+          if (!commitDay(false)) return;
+        }
+        loadDay(nextDay);
+        if (curWs !== curWeek) { curWeek = curWs; render(); }
+        energyInput.value = fmtNum(energy);
+        bed1El.value = bed1;
+        bed2El.value = bed2;
+        renderSheet();
+        if (dir !== 0) {
+          wrap.classList.remove('slide-next', 'slide-prev');
+          void wrap.offsetWidth;
+          wrap.classList.add(dir > 0 ? 'slide-next' : 'slide-prev');
+        }
+      };
+
+      // 横スワイプ（左＝次の日、右＝前の日。週の端は前後の週へまたぐ）
+      let swipeStart = null;
+      let suppressClick = false;
+      wrap.addEventListener('pointerdown', e => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        if (e.target.closest('[data-sp-bar], #spEnergySlider, input, textarea, select')) {
+          swipeStart = null;
           return;
         }
-        if (savePct(n1)) { closeDlg(); render(); }
+        swipeStart = { id: e.pointerId, x: e.clientX, y: e.clientY };
       });
+      // 指をシートの外で離しても拾えるよう、離す側は document で受ける
+      const onUp = e => {
+        if (!swipeStart || swipeStart.id !== e.pointerId) return;
+        const dx = e.clientX - swipeStart.x;
+        const dy = e.clientY - swipeStart.y;
+        swipeStart = null;
+        if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+          suppressClick = true;
+          setTimeout(() => { suppressClick = false; }, 0);
+          switchDay(addDays(curDay, dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
+        }
+      };
+      document.addEventListener('pointerup', onUp);
+      const onCancel = () => { swipeStart = null; };
+      document.addEventListener('pointercancel', onCancel);
+      dlg.addEventListener('close', () => {
+        document.removeEventListener('pointerup', onUp);
+        document.removeEventListener('pointercancel', onCancel);
+      });
+      // フリックの直後のクリックは捨てる(背景タップで閉じるのも、フリックでないときだけ)
+      dlg.addEventListener('click', e => {
+        if (suppressClick) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          suppressClick = false;
+        }
+      }, true);
+
+      // エナジー入力・スライダー連動
+      energyInput.addEventListener('input', () => {
+        const n = parseEnergy(energyInput.value);
+        if (n == null) return;
+        energy = clampNum(n, 0, 99999999);
+        energyDirty = true;
+        renderSheet();
+      });
+      energyInput.addEventListener('blur', () => {
+        const n = parseEnergy(energyInput.value);
+        energy = n == null ? ENERGY_MIN : clampNum(n, ENERGY_MIN, ENERGY_MAX);
+        energyInput.value = fmtNum(energy);
+        energyDirty = true;
+        renderSheet();
+      });
+      energySlider.addEventListener('input', () => {
+        energy = Number(energySlider.value);
+        energyInput.value = fmtNum(energy);
+        energyDirty = true;
+        renderSheet();
+      });
+
+      // スコア配分ドラッグバー
+      const setScoreFromClientX = clientX => {
+        const rect = splitBar.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        score1 = clampNum(Math.round(((clientX - rect.left) / rect.width) * 100), 1, 99);
+        dayDirty = true;
+        renderSheet();
+      };
+      let dragging = false;
+      splitBar.addEventListener('pointerdown', e => {
+        dragging = true;
+        splitBar.setPointerCapture(e.pointerId);
+        setScoreFromClientX(e.clientX);
+      });
+      splitBar.addEventListener('pointermove', e => { if (dragging) setScoreFromClientX(e.clientX); });
+      const endDrag = e => {
+        if (!dragging) return;
+        dragging = false;
+        try { splitBar.releasePointerCapture(e.pointerId); } catch (_) { /* 解放済み */ }
+      };
+      splitBar.addEventListener('pointerup', endDrag);
+      splitBar.addEventListener('pointercancel', endDrag);
+      splitBar.addEventListener('keydown', e => {
+        const step = e.shiftKey ? 5 : 1;
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          score1 = clampNum(score1 - step, 1, 99);
+          dayDirty = true;
+          renderSheet();
+        } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          score1 = clampNum(score1 + step, 1, 99);
+          dayDirty = true;
+          renderSheet();
+        }
+      });
+
+      bed1El.addEventListener('input', () => { bed1 = bed1El.value; bed1Set = true; dayDirty = true; renderSheet(); });
+      bed2El.addEventListener('input', () => { bed2 = bed2El.value; bed2Set = true; dayDirty = true; renderSheet(); });
+
+      dlg.addEventListener('click', e => {
+        if (e.target.closest('[data-close]')) { closeDlg(); return; }
+        if (e.target.closest('[data-sp-ocr]')) return; // OCR準備中の置き場所
+        const dayBtn = e.target.closest('[data-sp-day]');
+        if (dayBtn) {
+          const nd = dayBtn.dataset.spDay;
+          switchDay(nd, nd > curDay ? 1 : nd < curDay ? -1 : 0);
+          return;
+        }
+        const mBtn = e.target.closest('[data-sp-mult]');
+        if (mBtn) {
+          mult = Number(mBtn.dataset.spMult);
+          dayDirty = true;
+          renderSheet();
+          return;
+        }
+        if (e.target.closest('[data-sp-clear]')) {
+          if (!hasRatio) return;
+          try {
+            const prevPlan = Store.weekPlan(curWs) || {};
+            const drop = m => { const n = { ...(m || {}) }; delete n[curDay]; return n; };
+            Store.updateWeekPlan(curWs, {
+              splitPct: drop(prevPlan.splitPct), drowsyMult: drop(prevPlan.drowsyMult),
+              splitBed1: drop(prevPlan.splitBed1), splitBed2: drop(prevPlan.splitBed2)
+            });
+            markChanged();
+            toast(`${fmtDate(curDay)}の割合を解除しました`);
+            loadDay(curDay);
+            render();
+            bed1El.value = bed1;
+            bed2El.value = bed2;
+            renderSheet();
+          } catch (err) { toast('保存できませんでした'); }
+          return;
+        }
+        if (e.target.closest('[data-sp-save]')) {
+          const wasDirty = dayDirty;
+          if (commitDay(true)) {
+            toast(wasDirty ? `${fmtDate(curDay)}の割合を ${score1}%（${score1}:${100 - score1}）にしました` : '保存しました');
+            closeDlg();
+          }
+        }
+      });
+
+      renderSheet();
     });
   }
 
   function openMultPicker(kind, day, ws) {
     const isExp = kind === 'sleepExp';
-    const list = isExp ? EXP_MULTS : SHARD_MULTS;
-    const pfx = isExp ? 'e-' : 's-';
-    const label = isExp ? '睡眠EXP倍率' : 'ゆめのかけら倍率';
+    const isDp = kind === 'drowsyMult';
+    const list = isDp ? DP_MULTS : isExp ? EXP_MULTS : SHARD_MULTS;
+    const pfx = isDp ? 'dp-' : isExp ? 'e-' : 's-';
+    const label = isDp ? 'ねむけパワー倍率' : isExp ? '睡眠EXP倍率' : 'ゆめのかけら倍率';
+    const sheetId = isDp ? 'dpSheet' : isExp ? 'expSheet' : 'shardSheet';
     const eff = effectiveMult(kind, day);
     const cur = eff.val;
     const days = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(ws, i));
-    openSheet(isExp ? 'expSheet' : 'shardSheet', `
+    openSheet(sheetId, `
       <h2>${fmtDate(day)}の${label}</h2>
       <p class="small muted">イベント自動:×${eff.auto}${eff.manual ? '(手動変更中)' : ''}</p>
       <div class="wc-pick-grid">${list.map(m => `<button type="button" class="wc-pick-btn ${pfx}${String(m).replace('.', '_')}" data-pick-mult="${m}" aria-pressed="${cur === m}">×${m}</button>`).join('')}</div>
@@ -1840,7 +2188,7 @@ function openScheduleModal(initialWs, onChanged) {
     const d = Store.get();
     const wt = d.weekTargets.find(t => t.weekStart === ws);
     const aim = wt && KINDS.includes(wt.target) ? wt.target : '';
-    const wp = Store.weekPlan(ws) || { field: '', notes: {}, shards: {}, sleepExp: {}, incenses: {}, dayTargets2: {}, incenses2: {}, splitPct: {} };
+    const wp = Store.weekPlan(ws) || { field: '', notes: {}, shards: {}, sleepExp: {}, drowsyMult: {}, incenses: {}, dayTargets2: {}, incenses2: {}, splitPct: {}, splitBed1: {}, splitBed2: {} };
 
     // 7日それぞれの実効狙い(1回目・2回目)
     const effs1 = days.map(day => {
@@ -1884,7 +2232,7 @@ function openScheduleModal(initialWs, onChanged) {
     }).join('')}</div>`;
     const calStripHtml = `<div class="wc-span7 wc-cal-strip">
       ${calWdHtml}
-      <div class="wc-cal-body">
+      <div class="wc-cal-body${bars.length ? ' has-bars' : ''}">
         ${calDaysHtml}
         ${bars.length ? `<div class="wk-bars wc-bars">${bars.join('')}</div>` : ''}
       </div>
@@ -1921,6 +2269,13 @@ function openScheduleModal(initialWs, onChanged) {
       }
       const pct = curSes === 1 ? p1 : 100 - p1;
       return `<button type="button" class="wc-cell wc-ratio has-val" data-wc-ratio="${day}" aria-label="${fmtDate(day)}の${curSes}回目の割合 ${pct}% (${p1}:${100 - p1})">${pct}%</button>`;
+    }).join('');
+
+    const dpCells = days.map(day => {
+      const { val: m, manual } = effectiveMult('drowsyMult', day);
+      const near = DP_MULTS.reduce((a, b) => Math.abs(b - m) < Math.abs(a - m) ? b : a); // 選択肢にない値は近い倍率の色
+      const mk = String(near).replace('.', '_');
+      return `<button type="button" class="wc-cell wc-dp dp-${mk} ${manual ? 'is-over' : ''} num" data-wc-dp="${day}" aria-label="${fmtDate(day)}のねむけパワー倍率 ×${m}${manual ? '(手動設定)' : ''}">×${m}</button>`;
     }).join('');
 
     const shardCells = days.map(day => {
@@ -2001,6 +2356,8 @@ function openScheduleModal(initialWs, onChanged) {
         ${dayAimCells}
         <div class="wc-rowlbl">割合</div>
         ${ratioCells}
+        <div class="wc-rowlbl wc-rowlbl-sm">ねむけ<br>パワー<br>倍率</div>
+        ${dpCells}
         <div class="wc-rowlbl wc-rowlbl-sm">ゆめの<br>かけら<br>の倍率</div>
         ${shardCells}
         <div class="wc-rowlbl wc-rowlbl-sm">睡眠<br>EXPの<br>倍率</div>
@@ -2014,7 +2371,7 @@ function openScheduleModal(initialWs, onChanged) {
       for (const el of $$('.bar[data-short]', barBox)) {
         if (el.scrollWidth > el.clientWidth + 1) { el.textContent = el.dataset.short; el.classList.add('short'); }
       }
-      barBox.parentElement.style.setProperty('--bh', `${barBox.offsetHeight + 4}px`);
+      if (barBox.offsetHeight > 0) barBox.parentElement.style.setProperty('--bh', `${barBox.offsetHeight + 6}px`);
     }
   }
 
@@ -2059,6 +2416,8 @@ function openScheduleModal(initialWs, onChanged) {
     if (da) { openDayAimPicker(da.dataset.wcDayaim, curWeek, curSes); return; }
     const rt = e.target.closest('[data-wc-ratio]');
     if (rt) { openRatioPicker(rt.dataset.wcRatio, curWeek); return; }
+    const dp = e.target.closest('[data-wc-dp]');
+    if (dp && !dp.disabled) { openMultPicker('drowsyMult', dp.dataset.wcDp, curWeek); return; }
     const sh = e.target.closest('[data-wc-shard]');
     if (sh && !sh.disabled) { openMultPicker('shards', sh.dataset.wcShard, curWeek); return; }
     const ex = e.target.closest('[data-wc-exp]');

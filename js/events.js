@@ -44,6 +44,7 @@ const Events = (() => {
       boostTypes: Array.isArray(e.boostTypes) ? e.boostTypes.filter(k => KINDS.includes(k)) : [],
       shardMults: cleanMultMap(e.shardMults),
       expMults: cleanMultMap(e.expMults),
+      drowsyMults: cleanMultMap(e.drowsyMults),
     };
   }
 

@@ -32,7 +32,11 @@ const fieldOf = id => FIELDS.find(f => f.id === id) || null;
 const WEEK_NOTE_MAX = 100; // 週の計画の、夜ごとのメモの文字数
 const SHARD_MULTS = [1, 1.5, 2, 2.5, 3]; // ゆめのかけらの倍率
 const EXP_MULTS = [1, 1.5, 2, 3, 4]; // 睡眠EXPの倍率
+const DP_MULTS = [1, 1.5, 2, 3, 4]; // ねむけパワーの倍率
 const MULT_VALID = [1, 1.5, 2, 2.5, 3, 4]; // 手動上書きとして保存できる倍率(1もイベント自動値の上書き用に保持)
+const ENERGY_MIN = 100000;
+const ENERGY_MAX = 12000000;
+const DEFAULT_SNORLAX_ENERGY = 3800000;
 const INCENSE_SLOTS = 3; // お香のスロット数(お香1〜3)
 const INCENSE_MAX = 24; // お香名の最大文字数
 const INCENSE_PRESETS = ['幸運', '成長', '集中', '仲良し', '回復'];
@@ -102,8 +106,8 @@ const Store = (() => {
 
   function empty() {
     // events:利用者が手で追加・修正・非表示にした公式イベント(events.json と id で合わせ、こちらが優先)
-    // weekPlans:週の計画 { weekStart, field, notes, shards, sleepExp, incenses, dayTargets2, incenses2, splitPct }。任意の項目で、無いデータ(古いバックアップ)は空として読む
-    return { schemaVersion: SCHEMA_VERSION, records: [], weekTargets: [], dayTargets: [], weekPlans: [], events: [], settings: { ...DEFAULT_SETTINGS }, lastExportAt: null };
+    // weekPlans:週の計画 { weekStart, field, notes, shards, sleepExp, drowsyMult, incenses, dayTargets2, incenses2, splitPct, splitBed1, splitBed2 }。任意の項目で、無いデータ(古いバックアップ)は空として読む
+    return { schemaVersion: SCHEMA_VERSION, records: [], weekTargets: [], dayTargets: [], weekPlans: [], events: [], snorlaxEnergy: null, settings: { ...DEFAULT_SETTINGS }, lastExportAt: null };
   }
 
   // 古い版のデータを今の版にそろえる(版が上がったらここに変換を足す)
@@ -121,6 +125,11 @@ const Store = (() => {
     const days = Number(s.backupRemindDays);
     if (Number.isInteger(days) && days >= 1 && days <= 365) out.settings.backupRemindDays = days;
     if (['auto', 'light', 'dark'].includes(s.theme)) out.settings.theme = s.theme;
+    const eng = d.snorlaxEnergy;
+    if (eng !== '' && eng !== null && eng !== undefined) {
+      const n = Number(eng);
+      if (Number.isInteger(n) && n >= 0 && n <= 99999999) out.snorlaxEnergy = n;
+    }
     out.lastExportAt = d.lastExportAt || null;
     return out;
   }
@@ -135,10 +144,13 @@ const Store = (() => {
     const srcNotes = p.notes && typeof p.notes === 'object' ? p.notes : {}, notes = {};
     const srcShards = p.shards && typeof p.shards === 'object' ? p.shards : {}, shards = {};
     const srcExp = p.sleepExp && typeof p.sleepExp === 'object' ? p.sleepExp : {}, sleepExp = {};
+    const srcDp = p.drowsyMult && typeof p.drowsyMult === 'object' ? p.drowsyMult : {}, drowsyMult = {};
     const srcInc = p.incenses && typeof p.incenses === 'object' ? p.incenses : {}, incenses = {};
     const srcT2 = p.dayTargets2 && typeof p.dayTargets2 === 'object' ? p.dayTargets2 : {}, dayTargets2 = {};
     const srcInc2 = p.incenses2 && typeof p.incenses2 === 'object' ? p.incenses2 : {}, incenses2 = {};
     const srcSplit = p.splitPct && typeof p.splitPct === 'object' ? p.splitPct : {}, splitPct = {};
+    const srcB1 = p.splitBed1 && typeof p.splitBed1 === 'object' ? p.splitBed1 : {}, splitBed1 = {};
+    const srcB2 = p.splitBed2 && typeof p.splitBed2 === 'object' ? p.splitBed2 : {}, splitBed2 = {};
     const cleanIncArr = iv => {
       if (!Array.isArray(iv)) return null;
       const arr = [];
@@ -154,6 +166,8 @@ const Store = (() => {
       if (MULT_VALID.includes(sv)) shards[day] = sv;
       const ev = Number(srcExp[day]);
       if (MULT_VALID.includes(ev)) sleepExp[day] = ev;
+      const dv = Number(srcDp[day]);
+      if (DP_MULTS.includes(dv)) drowsyMult[day] = dv;
       const arr1 = cleanIncArr(srcInc[day]);
       if (arr1) incenses[day] = arr1;
       const t2 = srcT2[day];
@@ -165,11 +179,16 @@ const Store = (() => {
         const sp = Number(spRaw);
         if (Number.isInteger(sp) && sp >= 1 && sp <= 99) splitPct[day] = sp;
       }
+      const b1 = normHm(srcB1[day]);
+      if (b1) splitBed1[day] = b1;
+      const b2 = normHm(srcB2[day]);
+      if (b2) splitBed2[day] = b2;
     }
     const field = isSafeId(p.field) ? String(p.field) : '';
-    const hasAny = field || Object.keys(notes).length || Object.keys(shards).length || Object.keys(sleepExp).length
-      || Object.keys(incenses).length || Object.keys(dayTargets2).length || Object.keys(incenses2).length || Object.keys(splitPct).length;
-    return hasAny ? { weekStart: p.weekStart, field, notes, shards, sleepExp, incenses, dayTargets2, incenses2, splitPct } : null;
+    const hasAny = field || Object.keys(notes).length || Object.keys(shards).length || Object.keys(sleepExp).length || Object.keys(drowsyMult).length
+      || Object.keys(incenses).length || Object.keys(dayTargets2).length || Object.keys(incenses2).length || Object.keys(splitPct).length
+      || Object.keys(splitBed1).length || Object.keys(splitBed2).length;
+    return hasAny ? { weekStart: p.weekStart, field, notes, shards, sleepExp, drowsyMult, incenses, dayTargets2, incenses2, splitPct, splitBed1, splitBed2 } : null;
   }
 
   // 手で追加・修正・非表示にしたイベント1件をそろえる。入っていた項目だけを残す
@@ -345,7 +364,7 @@ const Store = (() => {
     save();
   }
   function updateWeekPlan(weekStart, patch) {
-    const cur = weekPlan(weekStart) || { weekStart, field: '', notes: {}, shards: {}, sleepExp: {}, incenses: {}, dayTargets2: {}, incenses2: {}, splitPct: {} };
+    const cur = weekPlan(weekStart) || { weekStart, field: '', notes: {}, shards: {}, sleepExp: {}, drowsyMult: {}, incenses: {}, dayTargets2: {}, incenses2: {}, splitPct: {}, splitBed1: {}, splitBed2: {} };
     setWeekPlan(weekStart, { ...cur, ...patch });
   }
   // その日に見せる計画(一覧にあるフィールド・手動倍率・お香・2回目の狙い/お香/割合・その夜のメモ)。どれもなければ null
@@ -355,12 +374,22 @@ const Store = (() => {
     const field = fieldOf(p.field), note = p.notes[date] || '';
     const shard = p.shards && p.shards[date] != null ? p.shards[date] : null;
     const sleepExp = p.sleepExp && p.sleepExp[date] != null ? p.sleepExp[date] : null;
+    const drowsyMult = p.drowsyMult && p.drowsyMult[date] != null ? p.drowsyMult[date] : null;
     const incenses = (p.incenses && p.incenses[date]) ? p.incenses[date].filter(Boolean) : [];
     const target2 = (p.dayTargets2 && p.dayTargets2[date]) || '';
     const incenses2 = (p.incenses2 && p.incenses2[date]) ? p.incenses2[date].filter(Boolean) : [];
     const splitPct = p.splitPct && p.splitPct[date] != null ? p.splitPct[date] : null;
-    return field || note || shard != null || sleepExp != null || incenses.length || target2 || incenses2.length || splitPct != null
-      ? { field, note, shard, sleepExp, incenses, target2, incenses2, splitPct } : null;
+    const splitBed1 = (p.splitBed1 && p.splitBed1[date]) || '';
+    const splitBed2 = (p.splitBed2 && p.splitBed2[date]) || '';
+    return field || note || shard != null || sleepExp != null || drowsyMult != null || incenses.length || target2 || incenses2.length || splitPct != null || splitBed1 || splitBed2
+      ? { field, note, shard, sleepExp, drowsyMult, incenses, target2, incenses2, splitPct, splitBed1, splitBed2 } : null;
+  }
+
+  function setSnorlaxEnergy(v) {
+    const d = get();
+    const n = v === '' || v === null || v === undefined ? null : Math.round(Number(v));
+    d.snorlaxEnergy = (n !== null && Number.isFinite(n) && n >= 0 && n <= 99999999) ? n : null;
+    save();
   }
 
   function setSetting(k, v) { get().settings[k] = v; save(); }
@@ -431,7 +460,7 @@ const Store = (() => {
       for (const r of kept) delete r._noId;
       const dups = incoming.records.length - kept.length;
       d.records = kept;
-      if (isJson) { d.weekTargets = incoming.weekTargets; d.dayTargets = incoming.dayTargets; d.weekPlans = incoming.weekPlans; d.events = incoming.events; if (incoming.hasSettings) d.settings = incoming.settings; }
+      if (isJson) { d.weekTargets = incoming.weekTargets; d.dayTargets = incoming.dayTargets; d.weekPlans = incoming.weekPlans; d.events = incoming.events; d.snorlaxEnergy = incoming.snorlaxEnergy; if (incoming.hasSettings) d.settings = incoming.settings; }
       commit();
       return { added: kept.length, skipped: dups, invalid };
     }
@@ -445,6 +474,7 @@ const Store = (() => {
     for (const t of incoming.dayTargets) if (!d.dayTargets.some(x => x.date === t.date)) d.dayTargets.push(t);
     for (const p of incoming.weekPlans || []) if (!d.weekPlans.some(x => x.weekStart === p.weekStart)) d.weekPlans.push(p);
     for (const e of incoming.events || []) if (!d.events.some(x => x.id === e.id)) d.events.push(e);
+    if (isJson && d.snorlaxEnergy == null && incoming.snorlaxEnergy != null) d.snorlaxEnergy = incoming.snorlaxEnergy;
     commit();
     return { added, skipped, invalid };
   }
@@ -452,5 +482,5 @@ const Store = (() => {
   function clearAll() { const s = get().settings; db = empty(); db.settings = s; saveBlocked = false; save(); brokenKeys().forEach(k => { try { localStorage.removeItem(k); } catch (e) { /* 何もしない */ } }); }
 
   return { load, get, records, upsertRecord, setExcluded, deleteRecord, findDuplicate, findSameDateUnsure, newId, setWeekTarget, setDayTarget, targetOf, weekPlan, setWeekPlan, updateWeekPlan, dayPlan,
-    setSetting, upsertEvent, removeEvent, exportJson, exportCsv, markExported, importText, clearAll, recovery, brokenText, removeBroken };
+    setSnorlaxEnergy, setSetting, upsertEvent, removeEvent, exportJson, exportCsv, markExported, importText, clearAll, recovery, brokenText, removeBroken };
 })();
