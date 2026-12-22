@@ -1038,6 +1038,10 @@ const AIM_CH = { uto: 'う', suya: 'す', gus: 'ぐ' };
 let calCursor = null; // カレンダーで最後に押した日(まだなら今日)
 // 日の狙い。日ごとの設定を優先し、なければ週の設定。「狙わない(none)」や未設定は null
 const aimOf = day => { const t = Store.targetOf(day); return t && KINDS.includes(t.target) ? t.target : null; };
+// 分割睡眠2回目の狙い(未設定は null。予報などの計算には使わない)
+const aim2Of = day => { const p = Store.weekPlan(mondayOf(day)); const t = p && p.dayTargets2 && p.dayTargets2[day]; return t && KINDS.includes(t) ? t : null; };
+// 日付マスの狙い色クラス(1回目のみ=上辺+薄塗り / 1回目+2回目=上下2色グラデ / 2回目のみ=下辺)
+const aimDayClasses = (a1, a2) => a1 && a2 ? `aim2 k1-${a1} k2-${a2}` : a1 ? `aim k-${a1}` : a2 ? `aim-only2 k2-${a2}` : '';
 
 // ＋ボタンの選択肢
 function openAddChoice(cursor, onSaved) {
@@ -1106,11 +1110,11 @@ function viewCalendar(root, id, q) {
         const day = addDays(ws, i);
         if (ymOf(day) !== ym) { cells += '<span class="day blank"></span>'; continue; }
         const rs = byDate[day] || [];
-        const aim = aimOf(day);
+        const aim = aimOf(day), aim2 = aim2Of(day);
         const evs = evByDate[day] || [];
         const mn = Moon.markOf(day);
-        cells += `<button type="button" class="day ${i === 5 ? 'is-sat' : i === 6 ? 'is-sun' : ''} ${day === today ? 'today' : ''} ${day === (calCursor || today) ? 'cursor' : ''} ${day === dropDay ? 'drop' : ''} ${aim ? 'aim k-' + aim : ''}" data-d="${day}"
-          aria-label="${fmtDateLong(day)}${rs.length ? ' ' + rs.map(r => TYPE_LABEL[r.type]).join('・') : ' 記録なし'}${aim ? ' 狙い' + TARGET_LABEL[aim] : ''}${day === dropDay ? ' 直近30回から抜けた日' : ''}${evs.length ? ' イベント ' + esc(evs.map(e => Events.displayTitle(e.title)).join('、')) : ''}${mn ? ` ${mn.mark}(${MOON_NAME[mn.phase]}${mn.exact ? 'の日' : 'の前後'})` : ''}">
+        cells += `<button type="button" class="day ${i === 5 ? 'is-sat' : i === 6 ? 'is-sun' : ''} ${day === today ? 'today' : ''} ${day === (calCursor || today) ? 'cursor' : ''} ${day === dropDay ? 'drop' : ''} ${aimDayClasses(aim, aim2)}" data-d="${day}"
+          aria-label="${fmtDateLong(day)}${rs.length ? ' ' + rs.map(r => TYPE_LABEL[r.type]).join('・') : ' 記録なし'}${aim ? ' 狙い' + TARGET_LABEL[aim] : ''}${aim2 ? ' 2回目狙い' + TARGET_LABEL[aim2] : ''}${day === dropDay ? ' 直近30回から抜けた日' : ''}${evs.length ? ' イベント ' + esc(evs.map(e => Events.displayTitle(e.title)).join('、')) : ''}${mn ? ` ${mn.mark}(${MOON_NAME[mn.phase]}${mn.exact ? 'の日' : 'の前後'})` : ''}">
           <span class="dline"><span class="d">${Number(day.slice(8))}</span></span>
           ${rs.map(r => `<span class="tl ${r.type ? 't-' + r.type : 't-empty'}">${SHORT[r.type]}</span>${r.excluded ? '<span class="exm">集計外</span>' : ''}`).join('')}
         </button>`;
@@ -1304,9 +1308,10 @@ function viewCalendar(root, id, q) {
   // 週間スケジュールを閉じたあと、カレンダーのマスの狙い色と週頭の絵文字・色をまとめて更新する
   const refreshCalSchedule = () => {
     for (const cell of $$('button.day', list)) {
-      const day = cell.dataset.d, aim = aimOf(day);
-      cell.classList.remove('aim', 'k-uto', 'k-suya', 'k-gus');
-      if (aim) cell.classList.add('aim', 'k-' + aim);
+      const day = cell.dataset.d, aim = aimOf(day), aim2 = aim2Of(day);
+      cell.classList.remove('aim', 'aim2', 'aim-only2', 'k-uto', 'k-suya', 'k-gus', 'k1-uto', 'k1-suya', 'k1-gus', 'k2-uto', 'k2-suya', 'k2-gus');
+      const cls = aimDayClasses(aim, aim2);
+      if (cls) cell.classList.add(...cls.split(' '));
     }
     for (const el of $$('button.wk-side', list)) {
       const ws = el.dataset.ws, wa = weekAim(ws), f = planField(ws);
@@ -1397,7 +1402,7 @@ function calDetailHtml(d, rs) {
   return `<div class="stack">
     <h2>${fmtDateLong(d)}</h2>
     <p class="small">狙い:${tg ? `${TARGET_LABEL[tg.target]}(${tg.from === 'day' ? '日の設定' : '週の設定'})` : '未設定'}</p>
-    ${(() => { const p = Store.dayPlan(d), sh = effectiveMult('shards', d), ex = effectiveMult('sleepExp', d); return `${p && p.field ? `<p class="small">フィールド:${p.field.emoji}${esc(p.field.name)}</p>` : ''}${sh.val !== 1 ? `<p class="small">ゆめのかけら倍率:×${sh.val}</p>` : ''}${ex.val !== 1 ? `<p class="small">睡眠EXP倍率:×${ex.val}</p>` : ''}${p && p.incenses && p.incenses.length ? `<p class="small">お香:${p.incenses.map(n => esc(incenseLabel(n))).join('・')}</p>` : ''}${p && p.note ? `<p class="small plan-note">計画メモ:${esc(p.note)}</p>` : ''}`; })()}
+    ${(() => { const p = Store.dayPlan(d), sh = effectiveMult('shards', d), ex = effectiveMult('sleepExp', d); return `${p && p.target2 ? `<p class="small">2回目狙い:${TARGET_LABEL[p.target2]}</p>` : ''}${p && p.splitPct != null ? `<p class="small">割合(計画):${p.splitPct}:${100 - p.splitPct}</p>` : ''}${p && p.field ? `<p class="small">フィールド:${p.field.emoji}${esc(p.field.name)}</p>` : ''}${sh.val !== 1 ? `<p class="small">ゆめのかけら倍率:×${sh.val}</p>` : ''}${ex.val !== 1 ? `<p class="small">睡眠EXP倍率:×${ex.val}</p>` : ''}${p && p.incenses && p.incenses.length ? `<p class="small">お香:${p.incenses.map(n => esc(incenseLabel(n))).join('・')}</p>` : ''}${p && p.incenses2 && p.incenses2.length ? `<p class="small">2回目お香:${p.incenses2.map(n => esc(incenseLabel(n))).join('・')}</p>` : ''}${p && p.note ? `<p class="small plan-note">計画メモ:${esc(p.note)}</p>` : ''}`; })()}
     ${(() => { const mn = Moon.markOf(d); return mn ? `<p class="small"><span class="moon-tag ${mn.phase}">${MOON_ICON[mn.phase]}${mn.mark}</span> ${MOON_NAME[mn.phase]}:${fmtDate(mn.center)} ${mn.time}(日本時間)${mn.exact ? '' : `。この日は${MOON_NAME[mn.phase]}の${d < mn.center ? '前日' : '翌日'}`}</p>` : ''; })()}
     ${eventListHtml(Events.byDate()[d] || [])}
     <div class="list">${items || '<p class="small muted">記録はありません。</p>'}</div>
@@ -1416,16 +1421,18 @@ function fmtWeekRange(ws, refYear) {
   return `${yPrefix}${s.getMonth() + 1}月${s.getDate()}日(${WD[s.getDay()]})〜${endPart}`;
 }
 
-// 過去に手入力したお香(定番以外)を新しい順に最大12件集める
+// 過去に手入力したお香(定番以外)を新しい順に最大12件集める(1回目・2回目とも)
 function recentCustomIncenses() {
   const seen = new Set([...INCENSE_PRESETS, 'かいふく', 'なかよし']), out = [];
   const plans = (Store.get().weekPlans || []).slice().sort((a, b) => a.weekStart < b.weekStart ? 1 : -1);
   for (const p of plans) {
-    if (!p.incenses) continue;
-    for (const arr of Object.values(p.incenses)) {
-      if (!Array.isArray(arr)) continue;
-      for (const name of arr) {
-        if (name && !seen.has(name)) { seen.add(name); out.push(name); if (out.length >= 12) return out; }
+    for (const src of [p.incenses, p.incenses2]) {
+      if (!src) continue;
+      for (const arr of Object.values(src)) {
+        if (!Array.isArray(arr)) continue;
+        for (const name of arr) {
+          if (name && !seen.has(name)) { seen.add(name); out.push(name); if (out.length >= 12) return out; }
+        }
       }
     }
   }
@@ -1486,6 +1493,7 @@ function openScheduleModal(initialWs, onChanged) {
   const thisWeek = mondayOf(today);
   const thisYear = parseYmd(today).getFullYear();
   let curWeek = initialWs && isYmd(initialWs) ? mondayOf(initialWs) : thisWeek;
+  let curSes = 1; // 1=1回目 / 2=2回目(開いたときは1回目)
   let activeDlg = null;
   let changed = false;
 
@@ -1516,20 +1524,68 @@ function openScheduleModal(initialWs, onChanged) {
     if (afterOpen) afterOpen(dlg);
   }
 
-  function openDayAimPicker(day, ws) {
+  function openBulkAimPicker(ws, ses) {
+    openSheet('bulkAimSheet', `
+      <h2>${ses}回目の日の狙い（この週すべて）</h2>
+      <div class="aim-types">${AIM_TYPES.map(t => `<button type="button" class="aim-t t-${t}" data-bulk-aim="${t}">${AIM_TYPE_NAME[t]}</button>`).join('')}</div>
+      <button type="button" class="btn ghost block" data-close>閉じる</button>`, (dlg, closeDlg) => {
+      dlg.addEventListener('click', e => {
+        if (e.target.closest('[data-close]')) { closeDlg(); return; }
+        const b = e.target.closest('[data-bulk-aim]'); if (!b) return;
+        const val = b.dataset.bulkAim === 'none' ? '' : b.dataset.bulkAim;
+        try {
+          if (ses === 1) {
+            Store.setWeekTarget(ws, val || null);
+            for (let i = 0; i < 7; i++) Store.setDayTarget(addDays(ws, i), null);
+          } else {
+            const next = {};
+            if (val) for (let i = 0; i < 7; i++) next[addDays(ws, i)] = val;
+            Store.updateWeekPlan(ws, { dayTargets2: next });
+          }
+          markChanged();
+          toast(val ? `${fmtDate(ws)}の週(${ses}回目)を${TARGET_LABEL[val]}狙いにしました` : `${fmtDate(ws)}の週(${ses}回目)を狙わないにしました`);
+          closeDlg();
+          render();
+        } catch (err) { toast('保存できませんでした'); }
+      });
+    });
+  }
+
+  function openDayAimPicker(day, ws, ses) {
+    if (ses === 2) {
+      const wp = Store.weekPlan(ws);
+      const cur = (wp && wp.dayTargets2 && wp.dayTargets2[day]) || 'none';
+      openSheet('dayAimSheet', `
+        <h2>${fmtDate(day)}の狙い（2回目）</h2>
+        <div class="aim-types">${AIM_TYPES.map(t => `<button type="button" class="aim-t t-${t}" data-pick-aim="${t}" aria-pressed="${cur === t}">${AIM_TYPE_NAME[t]}</button>`).join('')}</div>
+        <button type="button" class="btn ghost block" data-close>閉じる</button>`, (dlg, closeDlg) => {
+        dlg.addEventListener('click', e => {
+          if (e.target.closest('[data-close]')) { closeDlg(); return; }
+          const b = e.target.closest('[data-pick-aim]'); if (!b) return;
+          const val = b.dataset.pickAim === 'none' ? '' : b.dataset.pickAim;
+          const prev = (Store.weekPlan(ws) || {}).dayTargets2 || {};
+          const next = { ...prev };
+          if (val) next[day] = val; else delete next[day];
+          try {
+            Store.updateWeekPlan(ws, { dayTargets2: next });
+            markChanged();
+            toast(val ? `${fmtDate(day)}(2回目)を${AIM_TYPE_NAME[val]}にしました` : `${fmtDate(day)}(2回目)を狙わないにしました`);
+            closeDlg();
+            render();
+          } catch (err) { toast('保存できませんでした'); }
+        });
+      });
+      return;
+    }
     const d = Store.get();
     const wt = d.weekTargets.find(t => t.weekStart === ws);
     const weekAim = wt && KINDS.includes(wt.target) ? wt.target : '';
     const dt = d.dayTargets.find(t => t.date === day);
-    const cur = dt ? dt.target : ''; // '' = 週の設定に従う
+    const eff = dt ? (KINDS.includes(dt.target) ? dt.target : 'none') : (weekAim || 'none');
     openSheet('dayAimSheet', `
-      <h2>${fmtDate(day)}の狙い</h2>
-      <p class="small muted">週の設定:${weekAim ? TYPE_LABEL[weekAim] : '狙わない'}</p>
-      <div class="aim-types">${AIM_TYPES.map(t => `<button type="button" class="aim-t t-${t}" data-pick-aim="${t}" aria-pressed="${cur === t}">${AIM_TYPE_NAME[t]}</button>`).join('')}</div>
-      <div class="sheet-foot">
-        <button type="button" class="btn ghost" data-pick-aim="">週の設定に従う</button>
-        <button type="button" class="btn ghost" data-close>閉じる</button>
-      </div>`, (dlg, closeDlg) => {
+      <h2>${fmtDate(day)}の狙い（1回目）</h2>
+      <div class="aim-types">${AIM_TYPES.map(t => `<button type="button" class="aim-t t-${t}" data-pick-aim="${t}" aria-pressed="${eff === t}">${AIM_TYPE_NAME[t]}</button>`).join('')}</div>
+      <button type="button" class="btn ghost block" data-close>閉じる</button>`, (dlg, closeDlg) => {
       dlg.addEventListener('click', e => {
         if (e.target.closest('[data-close]')) { closeDlg(); return; }
         const b = e.target.closest('[data-pick-aim]'); if (!b) return;
@@ -1539,10 +1595,85 @@ function openScheduleModal(initialWs, onChanged) {
           const store = !val || val === weekAim || (val === 'none' && !weekAim) ? null : val;
           Store.setDayTarget(day, store);
           markChanged();
-          toast(val ? `${fmtDate(day)}を${AIM_TYPE_NAME[val]}にしました` : `${fmtDate(day)}を週の設定に戻しました`);
+          toast(`${fmtDate(day)}(1回目)を${AIM_TYPE_NAME[val]}にしました`);
           closeDlg();
           render();
         } catch (err) { toast('保存できませんでした'); }
+      });
+    });
+  }
+
+  function openRatioPicker(day, ws) {
+    const wp = Store.weekPlan(ws);
+    const curP1 = wp && wp.splitPct && wp.splitPct[day] != null ? wp.splitPct[day] : null;
+    const savePct = p1 => {
+      const prev = (Store.weekPlan(ws) || {}).splitPct || {};
+      const next = { ...prev };
+      if (p1 == null) delete next[day]; else next[day] = p1;
+      try {
+        Store.updateWeekPlan(ws, { splitPct: next });
+        markChanged();
+        toast(p1 == null ? `${fmtDate(day)}の割合を解除しました` : `${fmtDate(day)}の割合を ${p1}:${100 - p1} にしました`);
+        return true;
+      } catch (err) { toast('保存できませんでした'); return false; }
+    };
+    const presets = [99, 80, 70, 50];
+    openSheet('ratioSheet', `
+      <div class="wc-sheet-head">
+        <h2>${fmtDate(day)}の割合</h2>
+        <button type="button" class="wc-clear-btn" data-ratio-clear ${curP1 != null ? '' : 'disabled'}>外す</button>
+      </div>
+      <p class="small muted">片方を入れるともう片方が自動で合計100%になります。</p>
+      <div class="wc-ratio-presets">
+        ${presets.map(v => `<button type="button" class="wc-pick-btn num" data-ratio-preset="${v}" aria-pressed="${curP1 === v}">${v}:${100 - v}</button>`).join('')}
+      </div>
+      <form class="stack" data-ratio-form novalidate>
+        <div class="wc-ratio-inputs">
+          <label class="f">1回目 (%)<input type="number" name="p1" inputmode="numeric" min="1" max="99" placeholder="例: 80" value="${curP1 != null ? curP1 : ''}"></label>
+          <span class="wc-ratio-colon" aria-hidden="true">:</span>
+          <label class="f">2回目 (%)<input type="number" name="p2" inputmode="numeric" min="1" max="99" placeholder="例: 20" value="${curP1 != null ? 100 - curP1 : ''}"></label>
+        </div>
+        <p class="msg" data-ratio-msg></p>
+        <div class="sheet-foot">
+          <button type="button" class="btn ghost" data-close>閉じる</button>
+          <button type="submit" class="btn">決定</button>
+        </div>
+      </form>`, (dlg, closeDlg) => {
+      const form = $('[data-ratio-form]', dlg), in1 = form.p1, in2 = form.p2, msg = $('[data-ratio-msg]', dlg);
+      const parseIntPct = s => {
+        const t = String(s ?? '').trim();
+        if (t === '') return null;
+        const n = Number(t);
+        return Number.isInteger(n) && n >= 1 && n <= 99 ? n : NaN;
+      };
+      in1.addEventListener('input', () => {
+        msg.textContent = ''; msg.className = 'msg';
+        const n = parseIntPct(in1.value);
+        if (n === null) in2.value = '';
+        else if (!Number.isNaN(n)) in2.value = String(100 - n);
+      });
+      in2.addEventListener('input', () => {
+        msg.textContent = ''; msg.className = 'msg';
+        const n = parseIntPct(in2.value);
+        if (n === null) in1.value = '';
+        else if (!Number.isNaN(n)) in1.value = String(100 - n);
+      });
+      dlg.addEventListener('click', e => {
+        if (e.target.closest('[data-close]')) { closeDlg(); return; }
+        const clr = e.target.closest('[data-ratio-clear]');
+        if (clr && !clr.disabled) { if (savePct(null)) { closeDlg(); render(); } return; }
+        const pre = e.target.closest('[data-ratio-preset]');
+        if (pre) { if (savePct(Number(pre.dataset.ratioPreset))) { closeDlg(); render(); } }
+      });
+      form.addEventListener('submit', e => {
+        e.preventDefault();
+        const n1 = parseIntPct(in1.value);
+        if (n1 === null) { if (savePct(null)) { closeDlg(); render(); } return; }
+        if (Number.isNaN(n1)) {
+          msg.className = 'msg err'; msg.textContent = '1〜99の整数で入れてください(分割しないときは「外す」)。';
+          return;
+        }
+        if (savePct(n1)) { closeDlg(); render(); }
       });
     });
   }
@@ -1636,9 +1767,10 @@ function openScheduleModal(initialWs, onChanged) {
     });
   }
 
-  function openIncensePicker(day, slot, ws) {
+  function openIncensePicker(day, slot, ws, ses) {
+    const key = ses === 2 ? 'incenses2' : 'incenses';
     const wp = Store.weekPlan(ws);
-    const curArr = (wp && wp.incenses && wp.incenses[day]) ? wp.incenses[day].slice() : ['', '', ''];
+    const curArr = (wp && wp[key] && wp[key][day]) ? wp[key][day].slice() : ['', '', ''];
     const cur = curArr[slot] || '';
     let recents = recentCustomIncenses();
     // 今選んでいるポケモン名が履歴にあれば先頭に寄せて、2行上限から溢れないようにする
@@ -1647,22 +1779,22 @@ function openScheduleModal(initialWs, onChanged) {
     }
     const saveInc = val => {
       const clean = String(val || '').trim().slice(0, INCENSE_MAX);
-      const prev = (Store.weekPlan(ws) || {}).incenses || {};
+      const prev = (Store.weekPlan(ws) || {})[key] || {};
       const next = { ...prev };
       const arr = Array.isArray(next[day]) ? next[day].slice() : ['', '', ''];
       while (arr.length < INCENSE_SLOTS) arr.push('');
       arr[slot] = clean;
       if (arr.some(Boolean)) next[day] = arr; else delete next[day];
       try {
-        Store.updateWeekPlan(ws, { incenses: next });
+        Store.updateWeekPlan(ws, { [key]: next });
         markChanged();
-        toast(clean ? `${fmtDate(day)}のお香${slot + 1}を「${clean}」にしました` : `${fmtDate(day)}のお香${slot + 1}を外しました`);
+        toast(clean ? `${fmtDate(day)}${ses === 2 ? '(2回目)' : ''}のお香${slot + 1}を「${clean}」にしました` : `${fmtDate(day)}${ses === 2 ? '(2回目)' : ''}のお香${slot + 1}を外しました`);
         return true;
       } catch (err) { toast('保存できませんでした'); return false; }
     };
     openSheet('incenseSheet', `
       <div class="wc-sheet-head">
-        <h2>${fmtDate(day)} お香${slot + 1}</h2>
+        <h2>${fmtDate(day)} ${ses === 2 ? '2回目 ' : ''}お香${slot + 1}</h2>
         <button type="button" class="wc-clear-btn" data-pick-inc="" ${cur ? '' : 'disabled'}>外す</button>
       </div>
       <div class="wc-pick-sec">
@@ -1708,15 +1840,15 @@ function openScheduleModal(initialWs, onChanged) {
     const d = Store.get();
     const wt = d.weekTargets.find(t => t.weekStart === ws);
     const aim = wt && KINDS.includes(wt.target) ? wt.target : '';
-    const wp = Store.weekPlan(ws) || { field: '', notes: {}, shards: {}, sleepExp: {}, incenses: {} };
+    const wp = Store.weekPlan(ws) || { field: '', notes: {}, shards: {}, sleepExp: {}, incenses: {}, dayTargets2: {}, incenses2: {}, splitPct: {} };
 
-    // 7日それぞれの実効狙い。7日すべて同じならそのタイプ、日ごとにばらけているときは '__mixed__'
-    const effs = days.map(day => {
+    // 7日それぞれの実効狙い(1回目・2回目)
+    const effs1 = days.map(day => {
       const ov = d.dayTargets.find(t => t.date === day);
       return ov ? (KINDS.includes(ov.target) ? ov.target : '') : aim;
     });
-    const allSame = effs.every(v => v === effs[0]);
-    const weekSelVal = allSame ? effs[0] : '__mixed__';
+    const effs2 = days.map(day => (wp.dayTargets2 && wp.dayTargets2[day]) || '');
+    const effs = curSes === 1 ? effs1 : effs2;
 
     // カレンダーと同じ形式の週ヘッダー(月〜日・イベント/GSD/NMDの横帯)
     const wevs = Events.forWeek(ws);
@@ -1744,9 +1876,9 @@ function openScheduleModal(initialWs, onChanged) {
     const calWdHtml = `<div class="wc-cal-wd">${['月', '火', '水', '木', '金', '土', '日'].map((w, i) => `<span class="${i === 5 ? 'sat' : i === 6 ? 'sun' : ''}">${w}</span>`).join('')}</div>`;
     const calDaysHtml = `<div class="wc-cal-days">${days.map((day, idx) => {
       const dt = parseYmd(day), dow = dt.getDay();
-      const eff = effs[idx];
+      const cls = aimDayClasses(effs1[idx], effs2[idx]);
       const hasNote = !!(wp.notes && wp.notes[day]);
-      return `<button type="button" class="wc-cal-day ${dow === 6 ? 'is-sat' : dow === 0 ? 'is-sun' : ''} ${day === today ? 'today' : ''} ${eff ? 'aim k-' + eff : ''} ${hasNote ? 'has-note' : ''}" data-wc-note="${day}" aria-label="${fmtDate(day)}のメモ${hasNote ? '(メモあり)' : ''}">
+      return `<button type="button" class="wc-cal-day ${dow === 6 ? 'is-sat' : dow === 0 ? 'is-sun' : ''} ${day === today ? 'today' : ''} ${cls} ${hasNote ? 'has-note' : ''}" data-wc-note="${day}" aria-label="${fmtDate(day)}のメモ${hasNote ? '(メモあり)' : ''}">
         <span class="d num">${dt.getDate()}</span>
       </button>`;
     }).join('')}</div>`;
@@ -1767,30 +1899,39 @@ function openScheduleModal(initialWs, onChanged) {
         </select>
       </div>`;
 
-    const weekAimRow = `<div class="wc-rowlbl">週の<br>狙い</div>
-      <div class="wc-span7 wc-field-wrap">
-        <select class="wc-field-sel wc-wkaim-sel ${allSame && effs[0] ? 't-' + effs[0] : ''}" data-wc-weekaim aria-label="週の狙い">
-          ${!allSame ? '<option value="__mixed__" selected disabled>日ごとに設定中</option>' : ''}
-          <option value="" ${weekSelVal === '' ? 'selected' : ''}>狙わない</option>
-          ${KINDS.map(k => `<option value="${k}" ${weekSelVal === k ? 'selected' : ''}>${TYPE_LABEL[k]}</option>`).join('')}
-        </select>
-      </div>`;
+    const cornerBtn = `<div class="wc-corner">
+      <button type="button" class="wc-ses-btn" data-wc-ses aria-label="1回目と2回目の切り替え(現在${curSes}回目)">
+        <span class="seg-item ${curSes === 1 ? 'on' : ''}">1回目</span>
+        <span class="seg-item ${curSes === 2 ? 'on' : ''}">2回目</span>
+      </button>
+    </div>`;
 
     const dayAimCells = days.map((day, idx) => {
-      const ov = d.dayTargets.find(t => t.date === day);
+      const ov = curSes === 1 && d.dayTargets.find(t => t.date === day);
       const eff = effs[idx];
       const lbl = eff ? SHORT[eff] : '—';
-      const aria = `${fmtDate(day)}の狙い:${eff ? TYPE_LABEL[eff] : '狙わない'}${ov ? '(日ごとの設定)' : ''}`;
+      const aria = `${fmtDate(day)}の${curSes}回目の狙い:${eff ? TYPE_LABEL[eff] : '狙わない'}${ov ? '(日ごとの設定)' : ''}`;
       return `<button type="button" class="wc-cell wc-dayaim ${eff ? 't-' + eff : ''} ${ov ? 'is-over' : ''}" data-wc-dayaim="${day}" aria-label="${esc(aria)}"><span>${lbl}</span></button>`;
     }).join('');
 
+    const ratioCells = days.map(day => {
+      const p1 = wp.splitPct && wp.splitPct[day] != null ? wp.splitPct[day] : null;
+      if (p1 == null) {
+        return `<button type="button" class="wc-cell wc-ratio" data-wc-ratio="${day}" aria-label="${fmtDate(day)}の割合:設定なし">—</button>`;
+      }
+      const pct = curSes === 1 ? p1 : 100 - p1;
+      return `<button type="button" class="wc-cell wc-ratio has-val" data-wc-ratio="${day}" aria-label="${fmtDate(day)}の${curSes}回目の割合 ${pct}% (${p1}:${100 - p1})">${pct}%</button>`;
+    }).join('');
+
     const shardCells = days.map(day => {
+      if (curSes === 2) return `<button type="button" class="wc-cell wc-shard is-locked num" disabled aria-label="${fmtDate(day)}の2回目ゆめのかけら倍率 ×1固定">×1</button>`;
       const { val: m, manual } = effectiveMult('shards', day);
       const mk = String(m).replace('.', '_');
       return `<button type="button" class="wc-cell wc-shard s-${mk} ${manual ? 'is-over' : ''} num" data-wc-shard="${day}" aria-label="${fmtDate(day)}のゆめのかけら倍率 ×${m}${manual ? '(手動設定)' : ''}">×${m}</button>`;
     }).join('');
 
     const expCells = days.map(day => {
+      if (curSes === 2) return `<button type="button" class="wc-cell wc-exp is-locked num" disabled aria-label="${fmtDate(day)}の2回目睡眠EXP倍率 ×1固定">×1</button>`;
       const { val: m, manual } = effectiveMult('sleepExp', day);
       const mk = String(m).replace('.', '_');
       return `<button type="button" class="wc-cell wc-exp e-${mk} ${manual ? 'is-over' : ''} num" data-wc-exp="${day}" aria-label="${fmtDate(day)}の睡眠EXP倍率 ×${m}${manual ? '(手動設定)' : ''}">×${m}</button>`;
@@ -1829,9 +1970,10 @@ function openScheduleModal(initialWs, onChanged) {
         <span class="wc-inc-txt${lc}">${incensePotSvg('poke', pw, ph)}<span>${esc(label)}</span></span>
       </button>`;
     };
+    const incSrc = curSes === 2 ? wp.incenses2 : wp.incenses;
     let incenseRows = '';
     for (let slot = 0; slot < INCENSE_SLOTS; slot++) {
-      const cells = days.map(day => renderIncenseCell(day, slot, (wp.incenses && wp.incenses[day] && wp.incenses[day][slot]) || '')).join('');
+      const cells = days.map(day => renderIncenseCell(day, slot, (incSrc && incSrc[day] && incSrc[day][slot]) || '')).join('');
       incenseRows += `<div class="wc-rowlbl">お香${slot + 1}</div>${cells}`;
     }
 
@@ -1853,11 +1995,12 @@ function openScheduleModal(initialWs, onChanged) {
       </div>
       <div class="wc-grid">
         ${fieldSel}
-        ${weekAimRow}
-        <div class="wc-corner" aria-hidden="true"></div>
+        ${cornerBtn}
         ${calStripHtml}
-        <div class="wc-rowlbl">日の<br>狙い</div>
+        <button type="button" class="wc-rowlbl-btn" data-wc-bulkaim aria-label="${curSes}回目の日の狙いをこの週すべて変更"><span>日の<br>狙い</span><span class="lbl-tri" aria-hidden="true">▾</span></button>
         ${dayAimCells}
+        <div class="wc-rowlbl">割合</div>
+        ${ratioCells}
         <div class="wc-rowlbl wc-rowlbl-sm">ゆめの<br>かけら<br>の倍率</div>
         ${shardCells}
         <div class="wc-rowlbl wc-rowlbl-sm">睡眠<br>EXPの<br>倍率</div>
@@ -1898,23 +2041,13 @@ function openScheduleModal(initialWs, onChanged) {
         toast(f ? `行先を${f.name}にしました` : '行先を未定にしました');
         render();
       } catch (err) { toast('保存できませんでした'); }
-      return;
-    }
-    if (el.matches('[data-wc-weekaim]')) {
-      const val = el.value;
-      if (val === '__mixed__') return;
-      try {
-        Store.setWeekTarget(curWeek, val || null);
-        for (let i = 0; i < 7; i++) Store.setDayTarget(addDays(curWeek, i), null);
-        markChanged();
-        toast(val ? `${fmtDate(curWeek)}の週を${TARGET_LABEL[val]}狙いにしました` : '狙わない週にしました');
-        render();
-      } catch (err) { toast('保存できませんでした'); }
     }
   });
 
   modal.addEventListener('click', e => {
     if (e.target === modal || e.target.closest('[data-wc-close]')) { finish(true); return; }
+    if (e.target.closest('[data-wc-ses]')) { curSes = curSes === 1 ? 2 : 1; render(); return; }
+    if (e.target.closest('[data-wc-bulkaim]')) { openBulkAimPicker(curWeek, curSes); return; }
     const nav = e.target.closest('[data-wk]');
     if (nav) { curWeek = addDays(curWeek, 7 * Number(nav.dataset.wk)); render(); return; }
     if (e.target.closest('[data-wk-today]')) { curWeek = thisWeek; render(); return; }
@@ -1923,13 +2056,15 @@ function openScheduleModal(initialWs, onChanged) {
     const nt = e.target.closest('[data-wc-note]');
     if (nt) { openNoteSheet(nt.dataset.wcNote, curWeek); return; }
     const da = e.target.closest('[data-wc-dayaim]');
-    if (da) { openDayAimPicker(da.dataset.wcDayaim, curWeek); return; }
+    if (da) { openDayAimPicker(da.dataset.wcDayaim, curWeek, curSes); return; }
+    const rt = e.target.closest('[data-wc-ratio]');
+    if (rt) { openRatioPicker(rt.dataset.wcRatio, curWeek); return; }
     const sh = e.target.closest('[data-wc-shard]');
-    if (sh) { openMultPicker('shards', sh.dataset.wcShard, curWeek); return; }
+    if (sh && !sh.disabled) { openMultPicker('shards', sh.dataset.wcShard, curWeek); return; }
     const ex = e.target.closest('[data-wc-exp]');
-    if (ex) { openMultPicker('sleepExp', ex.dataset.wcExp, curWeek); return; }
+    if (ex && !ex.disabled) { openMultPicker('sleepExp', ex.dataset.wcExp, curWeek); return; }
     const inc = e.target.closest('[data-wc-inc]');
-    if (inc) { openIncensePicker(inc.dataset.wcInc, Number(inc.dataset.slot), curWeek); return; }
+    if (inc) { openIncensePicker(inc.dataset.wcInc, Number(inc.dataset.slot), curWeek, curSes); return; }
   });
   modal.addEventListener('close', () => finish(true));
 

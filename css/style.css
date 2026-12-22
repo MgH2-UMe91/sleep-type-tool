@@ -366,9 +366,28 @@ th { color: var(--muted); font-size: .78rem; font-weight: 700; }
 .wk-side.k-suya { --k: var(--t-suya); background: color-mix(in srgb, var(--t-suya) 45%, var(--surface)); border-color: color-mix(in srgb, var(--t-suya) 75%, var(--line)); }
 .wk-side.k-gus { --k: var(--t-gus); background: color-mix(in srgb, var(--t-gus) 42%, var(--surface)); border-color: color-mix(in srgb, var(--t-gus) 75%, var(--line)); }
 .wk-side.k-uto .wk-empty-ic, .wk-side.k-suya .wk-empty-ic, .wk-side.k-gus .wk-empty-ic { color: var(--chip-ink); opacity: .55; }
-/* 狙いのある日:マスを狙うタイプの色で薄く塗り、上辺に色の線 */
+/* 狙いのある日:1回目のみは上辺+薄塗り、分割(1回目+2回目)は上下2色グラデーション */
 .cal-days button.day.k-uto { --k: var(--t-uto); } .cal-days button.day.k-suya { --k: var(--t-suya); } .cal-days button.day.k-gus { --k: var(--t-gus); }
+.cal-days button.day.k1-uto, .wc-cal-day.k1-uto { --k1: var(--t-uto); }
+.cal-days button.day.k1-suya, .wc-cal-day.k1-suya { --k1: var(--t-suya); }
+.cal-days button.day.k1-gus, .wc-cal-day.k1-gus { --k1: var(--t-gus); }
+.cal-days button.day.k2-uto, .wc-cal-day.k2-uto { --k2: var(--t-uto); }
+.cal-days button.day.k2-suya, .wc-cal-day.k2-suya { --k2: var(--t-suya); }
+.cal-days button.day.k2-gus, .wc-cal-day.k2-gus { --k2: var(--t-gus); }
 .cal-days button.day.aim { background: color-mix(in srgb, var(--k) 12%, var(--surface)); box-shadow: inset 0 3px 0 var(--k); }
+.cal-days button.day.aim2, .wc-cal-day.aim2 {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--k1) 24%, var(--surface)) 0%,
+    color-mix(in srgb, var(--k1) 8%, var(--surface)) 38%,
+    color-mix(in srgb, var(--k2) 8%, var(--surface)) 62%,
+    color-mix(in srgb, var(--k2) 24%, var(--surface)) 100%
+  );
+  box-shadow: inset 0 3px 0 var(--k1), inset 0 -3px 0 var(--k2);
+}
+.cal-days button.day.aim-only2, .wc-cal-day.aim-only2 {
+  background: linear-gradient(180deg, var(--surface) 45%, color-mix(in srgb, var(--k2) 20%, var(--surface)) 100%);
+  box-shadow: inset 0 -3px 0 var(--k2);
+}
 .cal-days button.day .dline { display: flex; align-items: center; justify-content: center; gap: 2px; margin-top: 6px; max-width: 100%; }
 .cal-days button.day .dline .d { margin-top: 0; }
 .cal-days .day.blank { min-height: 58px; }
@@ -536,6 +555,31 @@ dialog.wc-modal::backdrop { background: rgba(0, 0, 0, .55); }
   font-size: .64rem; font-weight: 700; line-height: 1.12; padding: 3px 1px; letter-spacing: -.02em;
 }
 .wc-rowlbl-sm { font-size: .54rem; line-height: 1.08; letter-spacing: -.04em; }
+/* 左上コーナー(日の狙いの真上):1回目/2回目切り替えボタン */
+.wc-corner { display: flex; align-items: stretch; justify-content: stretch; padding-top: 19px; }
+.wc-ses-btn {
+  appearance: none; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--wc-cell-bg); color: var(--muted);
+  width: 100%; padding: 2px; margin: 0;
+  display: flex; flex-direction: column; gap: 2px;
+  font: inherit; cursor: pointer; touch-action: manipulation;
+}
+.wc-ses-btn .seg-item {
+  flex: 1; display: flex; align-items: center; justify-content: center;
+  border-radius: 6px; font-size: .58rem; font-weight: 800; line-height: 1;
+  letter-spacing: -.03em; padding: 2px 0;
+}
+.wc-ses-btn .seg-item.on { background: var(--accent); color: var(--accent-ink); }
+/* 日の狙い見出しボタン(タップで現在回の1行を一括塗り替え) */
+.wc-rowlbl-btn {
+  appearance: none; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  background: var(--wc-lbl-bg); color: var(--wc-lbl-ink);
+  border-radius: 8px; font: inherit; font-size: .62rem; font-weight: 800; line-height: 1.08;
+  padding: 3px 1px; letter-spacing: -.02em;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  cursor: pointer; touch-action: manipulation;
+}
+.wc-rowlbl-btn .lbl-tri { font-size: .54rem; opacity: .78; line-height: 1; }
 
 /* 行先・週の狙いプルダウン */
 .wc-field-wrap { position: relative; display: flex; align-items: center; }
@@ -568,6 +612,19 @@ dialog.wc-modal::backdrop { background: rgba(0, 0, 0, .55); }
 .wc-dayaim.is-over, .wc-shard.is-over, .wc-exp.is-over { box-shadow: inset 0 0 0 2px var(--accent); }
 
 .wc-shard, .wc-exp { min-height: 36px; font-size: .74rem; font-weight: 800; }
+.wc-cell.is-locked {
+  background: var(--surface); border: 1px dashed var(--line);
+  color: var(--muted); opacity: .55; cursor: default;
+}
+.wc-ratio {
+  min-height: 30px; font-size: .7rem; font-weight: 800;
+  font-family: var(--f-num); font-variant-numeric: tabular-nums;
+  background: var(--wc-cell-bg); color: var(--muted);
+}
+.wc-ratio.has-val { background: var(--accent-soft); color: var(--accent); }
+.wc-ratio-presets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.wc-ratio-inputs { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 8px; }
+.wc-ratio-colon { padding-bottom: 10px; font-weight: 800; color: var(--muted); }
 .wc-shard.s-1, .wc-exp.e-1 { background: var(--wc-cell-bg); color: var(--muted); }
 .wc-shard.s-1_5 { background: var(--wc-s15-bg); color: var(--wc-s15-ink); }
 .wc-shard.s-2 { background: var(--wc-s2-bg); color: var(--wc-s2-ink); }
@@ -710,8 +767,8 @@ dialog.wc-modal::backdrop { background: rgba(0, 0, 0, .55); }
 .wk-bars .ev-bar { border: 1px solid var(--ev-bd); background: var(--ev-bg); color: var(--ev-ink); }
 .wk-bars .ev-bar.free { border-color: var(--yami-bd); background: var(--yami-bg); color: var(--yami-ink); }
 .wk-bars .moon-bar, .wk-bars .ev-bar.moon-ev { text-align: center; padding: 0 2px; }
-.wk-bars .moon-bar.full, .wk-bars .ev-bar.moon-ev.full { border: 1px solid var(--gsd-bd); background: var(--gsd-bg); color: var(--gsd-ink); }
-.wk-bars .moon-bar.new, .wk-bars .ev-bar.moon-ev.new { border: 1px solid var(--nmd-bd); background: var(--nmd-bg); color: var(--nmd-ink); }
+.wk-bars .moon-bar.full { border: 1px solid var(--gsd-bd); background: var(--gsd-bg); color: var(--gsd-ink); }
+.wk-bars .moon-bar.new { border: 1px solid var(--nmd-bd); background: var(--nmd-bg); color: var(--nmd-ink); }
 .wk-bars .bar.short { text-align: center; padding: 0 1px; text-overflow: clip; } /* 1列幅の「NMD」「GSD」 */
 #modalMsg { white-space: pre-line; }
 
@@ -751,8 +808,21 @@ body.has-fab main { padding-bottom: 88px; }
 /* 今日、窓から抜けた日:赤い枠。カーソル(紫の太い線)と重なっても見分けられるよう、紫の線を一段内側に寄せる */
 .cal-days button.day.drop { box-shadow: inset 0 0 0 2.5px var(--drop); }
 .cal-days button.day.drop.aim { box-shadow: inset 0 0 0 2.5px var(--drop), inset 0 3px 0 var(--k); }
+.cal-days button.day.drop.aim2 { box-shadow: inset 0 0 0 2.5px var(--drop), inset 0 5px 0 -2px var(--k1), inset 0 -5px 0 -2px var(--k2); }
+.cal-days button.day.drop.aim-only2 { box-shadow: inset 0 0 0 2.5px var(--drop), inset 0 -5px 0 -2px var(--k2); }
 .cal-days button.day.drop.cursor { outline-offset: -6px; }
 .cal-days button.day.cursor.aim { background: color-mix(in srgb, var(--k) 16%, var(--accent-soft)); }
+.cal-days button.day.cursor.aim2 {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--k1) 24%, var(--accent-soft)) 0%,
+    color-mix(in srgb, var(--k1) 8%, var(--accent-soft)) 38%,
+    color-mix(in srgb, var(--k2) 8%, var(--accent-soft)) 62%,
+    color-mix(in srgb, var(--k2) 24%, var(--accent-soft)) 100%
+  );
+}
+.cal-days button.day.cursor.aim-only2 {
+  background: linear-gradient(180deg, var(--accent-soft) 45%, color-mix(in srgb, var(--k2) 22%, var(--accent-soft)) 100%);
+}
 .aim-types { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .aim-t { appearance: none; font: inherit; font-weight: 700; font-size: .85rem; min-height: 44px; padding: 0 2px; border-radius: 99px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; white-space: nowrap; }
 .aim-t[aria-pressed="true"] { color: var(--chip-ink); border-color: transparent; }
