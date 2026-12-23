@@ -1606,6 +1606,7 @@ function openScheduleModal(initialWs, onChanged) {
 
   function openRatioPicker(day, ws) {
     const FULL_SLEEP_MIN = 510; // 8時間30分
+    const SLEEP_BUFFER_MIN = 5; // 入眠余裕 +5分(このシートの起床時刻だけに使う)
     const DEFAULT_BED1 = '13:30';
     const DEFAULT_BED2 = '23:30';
     const DEFAULT_SCORE1 = 70;
@@ -1617,6 +1618,8 @@ function openScheduleModal(initialWs, onChanged) {
     let score1 = DEFAULT_SCORE1;
     let bed1 = DEFAULT_BED1;
     let bed2 = DEFAULT_BED2;
+    let bedFull = DEFAULT_BED2;
+    let mode = 'single'; // 'single'(一括) | 'split'(分割)
     let dayDirty = false;
     let energyDirty = false;
     let bed1Set = false; // 本人が入れた(または保存済みの)寝る時刻だけ保存する
@@ -1629,12 +1632,14 @@ function openScheduleModal(initialWs, onChanged) {
       curDay = d;
       curWs = w;
       mult = effectiveMult('drowsyMult', d).val;
-      score1 = (wp && wp.splitPct && wp.splitPct[d] != null) ? wp.splitPct[d] : DEFAULT_SCORE1;
+      hasRatio = !!(wp && wp.splitPct && wp.splitPct[d] != null);
+      mode = hasRatio ? 'split' : 'single';
+      score1 = hasRatio ? wp.splitPct[d] : DEFAULT_SCORE1;
       bed1 = (wp && wp.splitBed1 && wp.splitBed1[d]) || DEFAULT_BED1;
       bed2 = (wp && wp.splitBed2 && wp.splitBed2[d]) || DEFAULT_BED2;
+      bedFull = bed2;
       bed1Set = !!(wp && wp.splitBed1 && wp.splitBed1[d]);
       bed2Set = !!(wp && wp.splitBed2 && wp.splitBed2[d]);
-      hasRatio = !!(wp && wp.splitPct && wp.splitPct[d] != null);
       dayDirty = false;
       energyDirty = false;
     };
@@ -1642,27 +1647,16 @@ function openScheduleModal(initialWs, onChanged) {
 
     const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
     const fmtNum = n => Math.round(n).toLocaleString('ja-JP');
+    const nowHm = () => {
+      const d = new Date();
+      return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    };
     const calcWake = (bedStr, addMin) => {
       const hm = normHm(bedStr);
       if (!hm) return '—';
       const [h, m] = hm.split(':').map(Number);
       const total = (h * 60 + m + addMin) % 1440;
       return `${pad2(Math.floor(total / 60))}:${pad2(total % 60)}`;
-    };
-    const parseEnergy = raw => {
-      const norm = String(raw || '')
-        .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
-        .replace(/[．。]/g, '.')
-        .replace(/[,，、\s]/g, '');
-      const man = norm.match(/^(\d+(?:\.\d+)?)万(\d{0,4})$/); // 380万 / 5000万 / 380.5万 / 380万5000
-      if (man) {
-        const n = Math.round(Number(man[1]) * 10000) + (man[2] ? Number(man[2]) : 0);
-        return Number.isFinite(n) ? n : null;
-      }
-      const half = norm.replace(/[^\d]/g, '');
-      if (!half) return null;
-      const n = Number(half);
-      return Number.isFinite(n) ? n : null;
     };
 
     const commitDay = forceDaySave => {
@@ -1674,20 +1668,26 @@ function openScheduleModal(initialWs, onChanged) {
         if (dayDirty) {
           const prevPlan = Store.weekPlan(curWs) || {};
           const nextPct = { ...(prevPlan.splitPct || {}) };
-          nextPct[curDay] = score1;
           const nextDp = { ...(prevPlan.drowsyMult || {}) };
           if (mult === autoMult('drowsyMult', curDay)) delete nextDp[curDay]; else nextDp[curDay] = mult;
           const nextB1 = { ...(prevPlan.splitBed1 || {}) };
-          const nb1 = normHm(bed1);
-          if (nb1 && bed1Set) nextB1[curDay] = nb1; else delete nextB1[curDay];
           const nextB2 = { ...(prevPlan.splitBed2 || {}) };
-          const nb2 = normHm(bed2);
-          if (nb2 && bed2Set) nextB2[curDay] = nb2; else delete nextB2[curDay];
+          if (mode === 'single') {
+            delete nextPct[curDay];
+            delete nextB1[curDay];
+            delete nextB2[curDay];
+          } else {
+            nextPct[curDay] = score1;
+            const nb1 = normHm(bed1);
+            if (nb1 && bed1Set) nextB1[curDay] = nb1; else delete nextB1[curDay];
+            const nb2 = normHm(bed2);
+            if (nb2 && bed2Set) nextB2[curDay] = nb2; else delete nextB2[curDay];
+          }
           Store.updateWeekPlan(curWs, { splitPct: nextPct, drowsyMult: nextDp, splitBed1: nextB1, splitBed2: nextB2 });
+          hasRatio = mode === 'split';
         }
         markChanged();
         render();
-        if (dayDirty) hasRatio = true;
         dayDirty = false;
         energyDirty = false;
         return true;
@@ -1697,25 +1697,27 @@ function openScheduleModal(initialWs, onChanged) {
       }
     };
 
+    const BACKSPACE_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><line x1="18" y1="9" x2="12" y2="15"/><line x1="12" y1="9" x2="18" y2="15"/></svg>';
+
     openSheet('ratioSheet', `
       <div class="split-wrap" data-sp-wrap>
+        <div class="split-head">
+          <h2 data-sp-title>${fmtDate(curDay)}</h2>
+          <div class="split-mode-seg" role="group" aria-label="睡眠の分け方">
+            <button type="button" class="split-mode-btn" data-sp-mode="single" aria-pressed="${mode === 'single'}">一括</button>
+            <button type="button" class="split-mode-btn" data-sp-mode="split" aria-pressed="${mode === 'split'}">分割</button>
+          </div>
+          <button type="button" class="wc-close" data-close aria-label="閉じる">✕</button>
+        </div>
         <div class="split-caller">
           <div class="split-caller-grid" data-sp-caller></div>
         </div>
-        <div class="wc-sheet-head">
-          <h2 data-sp-title>${fmtDate(curDay)}の分割</h2>
-          <button type="button" class="wc-clear-btn" data-sp-clear>外す</button>
-          <button type="button" class="wc-close" data-close aria-label="閉じる">✕</button>
-        </div>
         <div class="split-sec">
-          <div class="split-sec-head">
-            <label class="split-sec-lbl" for="spEnergyInput">カビゴンのエナジー</label>
-            <span class="split-sec-sub">10万〜1,200万</span>
-          </div>
           <div class="split-energy-row">
-            <input type="text" id="spEnergyInput" class="split-energy-inp" inputmode="numeric" value="${esc(fmtNum(energy))}" aria-label="カビゴンのエナジー">
+            <span class="split-energy-lbl">カビゴンのエナジー</span>
+            <button type="button" id="spEnergyInput" class="split-energy-inp" data-sp-energy-btn aria-label="カビゴンのエナジーをテンキーで入力">${esc(fmtNum(energy))}</button>
             <button type="button" class="split-cam-btn" data-sp-ocr aria-label="ホーム画面のスクショからエナジーを読み取る" title="ホーム画面のスクショからエナジーを読み取る">
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M4 8a2 2 0 0 1 2-2h2.2l1.2-1.8A1.5 1.5 0 0 1 10.6 3.5h2.8a1.5 1.5 0 0 1 1.2.7L15.8 6H18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>
                 <circle cx="12" cy="12.5" r="3.4"/>
               </svg>
@@ -1723,85 +1725,177 @@ function openScheduleModal(initialWs, onChanged) {
             <input type="file" accept="image/*" hidden data-sp-ocr-file>
           </div>
           <div class="split-ocr-box" data-sp-ocr-box hidden aria-live="polite"></div>
-          <div class="split-slider-wrap">
+          <div class="split-slider-row">
+            <span class="split-slider-end">10万</span>
             <input type="range" id="spEnergySlider" class="split-slider" min="${ENERGY_MIN}" max="${ENERGY_MAX}" step="50000" value="${clampNum(energy, ENERGY_MIN, ENERGY_MAX)}" aria-label="カビゴンのエナジー調整スライダー">
-            <div class="split-scale"><span>10万</span><span>1,200万</span></div>
+            <span class="split-slider-end">1,200万</span>
           </div>
         </div>
-        <div class="split-sec">
-          <div class="split-sec-head">
-            <span class="split-sec-lbl">ねむけパワー倍率</span>
-          </div>
-          <div class="wc-pick-grid split-dp-grid" role="group" aria-label="ねむけパワー倍率">
+        <div class="split-mult-row">
+          <span class="split-mult-lbl">倍率</span>
+          <div class="split-dp-grid" role="group" aria-label="ねむけパワー倍率">
             ${DP_MULTS.map(m => `<button type="button" class="wc-pick-btn dp-${String(m).replace('.', '_')}" data-sp-mult="${m}" aria-pressed="${mult === m}">${m}倍</button>`).join('')}
           </div>
         </div>
-        <div class="split-sec">
-          <div class="split-sec-head">
-            <span class="split-sec-lbl">スコアの分け方</span>
-            <span class="split-sec-sub">左右にドラッグ（合計100）</span>
-          </div>
-          <div class="split-ctrl">
-            <span class="split-num s1" data-sp-s1></span>
-            <div class="split-bar" data-sp-bar role="slider" tabindex="0" aria-label="1回目のスコア配分" aria-valuemin="1" aria-valuemax="99" aria-valuenow="${score1}">
-              <div class="split-track">
-                <div class="split-seg1" data-sp-seg1></div>
-                <div class="split-seg2"></div>
+        <div class="split-pane" data-sp-split-pane>
+          <div class="split-sec">
+            <div class="split-sec-head">
+              <span class="split-sec-lbl">スコアの分け方</span>
+              <span class="split-sec-sub">数字タップ入力 / ドラッグ</span>
+            </div>
+            <div class="split-ctrl">
+              <button type="button" class="split-score-btn s1" data-sp-s1-btn aria-label="1回目のスコアを数字で入力">
+                <small>1回目</small><strong data-sp-s1></strong>
+              </button>
+              <div class="split-bar" data-sp-bar role="slider" tabindex="0" aria-label="1回目のスコア配分" aria-valuemin="1" aria-valuemax="99" aria-valuenow="${score1}">
+                <div class="split-track">
+                  <div class="split-seg1" data-sp-seg1></div>
+                  <div class="split-seg2"></div>
+                </div>
+                <div class="split-thumb" data-sp-thumb></div>
               </div>
-              <div class="split-thumb" data-sp-thumb></div>
+              <button type="button" class="split-score-btn s2" data-sp-s2-btn aria-label="2回目のスコアを数字で入力">
+                <small>2回目</small><strong data-sp-s2></strong>
+              </button>
             </div>
-            <span class="split-num s2" data-sp-s2></span>
           </div>
-          <div class="split-hint"><span>1回目</span><span>2回目</span></div>
+          <div class="split-ses-grid">
+            <article class="split-ses-card is-1" aria-label="1回目の睡眠">
+              <div class="split-ses-head">
+                <span class="split-ses-badge">1回目</span>
+                <span class="split-ses-mult" data-sp-c1m></span>
+              </div>
+              <div class="split-ses-summary">
+                <span class="split-score-ring" data-sp-c1ring style="--p:${score1}"><span data-sp-c1sc>${score1}</span></span>
+                <span data-sp-c1dur></span><span class="split-dur-buf">+5分</span>
+              </div>
+              <div class="split-ses-metric">
+                <div class="split-ses-metric-top">
+                  <span class="split-ses-metric-lbl">ねむけパワー</span>
+                  <span class="split-ses-enc-pill" data-sp-c1n>—匹</span>
+                </div>
+                <span class="split-ses-dp" data-sp-c1dp></span>
+              </div>
+              <div class="split-ses-times">
+                <div class="split-ses-time-row has-now"><label for="spBed1">就寝</label><input type="time" id="spBed1" data-sp-bed1 value="${esc(bed1)}"><button type="button" class="split-now-btn" data-sp-now="bed1" title="現在時刻を入れる" aria-label="1回目の就寝を現在時刻にする">今</button></div>
+                <div class="split-ses-time-row"><span>起床</span><div class="split-ses-wake"><span data-sp-wake1></span><small>自動</small></div></div>
+              </div>
+            </article>
+            <article class="split-ses-card is-2" aria-label="2回目の睡眠">
+              <div class="split-ses-head">
+                <span class="split-ses-badge">2回目</span>
+                <span class="split-ses-mult" data-sp-c2m></span>
+              </div>
+              <div class="split-ses-summary">
+                <span class="split-score-ring" data-sp-c2ring style="--p:${100 - score1}"><span data-sp-c2sc>${100 - score1}</span></span>
+                <span data-sp-c2dur></span><span class="split-dur-buf">+5分</span>
+              </div>
+              <div class="split-ses-metric">
+                <div class="split-ses-metric-top">
+                  <span class="split-ses-metric-lbl">ねむけパワー</span>
+                  <span class="split-ses-enc-pill" data-sp-c2n>—匹</span>
+                </div>
+                <span class="split-ses-dp" data-sp-c2dp></span>
+              </div>
+              <div class="split-ses-times">
+                <div class="split-ses-time-row has-now"><label for="spBed2">就寝</label><input type="time" id="spBed2" data-sp-bed2 value="${esc(bed2)}"><button type="button" class="split-now-btn" data-sp-now="bed2" title="現在時刻を入れる" aria-label="2回目の就寝を現在時刻にする">今</button></div>
+                <div class="split-ses-time-row"><span>起床</span><div class="split-ses-wake"><span data-sp-wake2></span><small>自動</small></div></div>
+              </div>
+            </article>
+          </div>
         </div>
-        <div class="split-ses-grid">
-          <article class="split-ses-card is-1" aria-label="1回目の睡眠">
+        <div data-sp-single-pane hidden>
+          <article class="split-ses-card is-1" aria-label="一括（100点）の睡眠">
             <div class="split-ses-head">
-              <span class="split-ses-badge">1回目</span>
-              <span class="split-ses-mult" data-sp-c1m></span>
+              <span class="split-ses-badge">一括</span>
+              <span class="split-ses-mult" data-sp-cfm></span>
             </div>
-            <div class="split-ses-summary" data-sp-c1s></div>
+            <div class="split-ses-summary">
+              <span class="split-score-ring is-100" style="--p:100"><span>100</span></span>
+              <span data-sp-cfdur></span><span class="split-dur-buf">+5分</span>
+            </div>
             <div class="split-ses-metric">
-              <span class="split-ses-metric-lbl">ねむけパワー</span>
-              <span class="split-ses-dp" data-sp-c1dp></span>
-              <span class="split-ses-formula" data-sp-c1f></span>
+              <div class="split-ses-metric-top">
+                <span class="split-ses-metric-lbl">ねむけパワー</span>
+                <span class="split-ses-enc-pill" data-sp-cfn>—匹</span>
+              </div>
+              <span class="split-ses-dp" data-sp-cfdp></span>
             </div>
-            <div class="split-ses-enc"><span>出現ポケモン</span><b data-sp-c1n>—匹</b></div>
             <div class="split-ses-times">
-              <label class="split-ses-time-row">寝る時刻<input type="time" data-sp-bed1 value="${esc(bed1)}"></label>
-              <div class="split-ses-time-row">起きる時刻<div class="split-ses-wake"><span data-sp-wake1></span><small>自動</small></div></div>
+              <div class="split-ses-time-row has-now"><label for="spBedFull">就寝</label><input type="time" id="spBedFull" data-sp-bedfull value="${esc(bedFull)}"><button type="button" class="split-now-btn" data-sp-now="bedFull" title="現在時刻を入れる" aria-label="一括の就寝を現在時刻にする">今</button></div>
+              <div class="split-ses-time-row"><span>起床</span><div class="split-ses-wake"><span data-sp-wakefull></span><small>自動</small></div></div>
             </div>
           </article>
-          <article class="split-ses-card is-2" aria-label="2回目の睡眠">
-            <div class="split-ses-head">
-              <span class="split-ses-badge">2回目</span>
-              <span class="split-ses-mult" data-sp-c2m></span>
-            </div>
-            <div class="split-ses-summary" data-sp-c2s></div>
-            <div class="split-ses-metric">
-              <span class="split-ses-metric-lbl">ねむけパワー</span>
-              <span class="split-ses-dp" data-sp-c2dp></span>
-              <span class="split-ses-formula" data-sp-c2f></span>
-            </div>
-            <div class="split-ses-enc"><span>出現ポケモン</span><b data-sp-c2n>—匹</b></div>
-            <div class="split-ses-times">
-              <label class="split-ses-time-row">寝る時刻<input type="time" data-sp-bed2 value="${esc(bed2)}"></label>
-              <div class="split-ses-time-row">起きる時刻<div class="split-ses-wake"><span data-sp-wake2></span><small>自動</small></div></div>
-            </div>
-          </article>
+          <p class="small muted split-enc-note" data-sp-single-note></p>
         </div>
-        <p class="small muted split-enc-note" data-sp-enc-note></p>
+        <p class="small muted split-enc-note" data-sp-enc-note hidden></p>
         <div class="sheet-foot">
-          <button type="button" class="btn ghost" data-close>やめる</button>
           <button type="button" class="btn" data-sp-save>保存</button>
+        </div>
+        <div class="split-np-backdrop" data-sp-np role="dialog" aria-modal="true" aria-label="スコア入力">
+          <div class="split-np-panel">
+            <div class="split-np-top">
+              <div class="split-np-slots">
+                <button type="button" class="split-np-slot is-active" data-sp-np-side="1"><small>1回目</small><strong data-sp-np-v1>70</strong></button>
+                <span class="split-np-sep">:</span>
+                <button type="button" class="split-np-slot" data-sp-np-side="2"><small>2回目</small><strong data-sp-np-v2>30</strong></button>
+              </div>
+              <button type="button" class="wc-close" data-sp-np-close aria-label="閉じる">✕</button>
+            </div>
+            <div class="split-np-err" data-sp-np-err aria-live="polite"></div>
+            <div class="split-np-keys">
+              <button type="button" class="split-np-key" data-sp-np-k="7">7</button>
+              <button type="button" class="split-np-key" data-sp-np-k="8">8</button>
+              <button type="button" class="split-np-key" data-sp-np-k="9">9</button>
+              <button type="button" class="split-np-key" data-sp-np-k="4">4</button>
+              <button type="button" class="split-np-key" data-sp-np-k="5">5</button>
+              <button type="button" class="split-np-key" data-sp-np-k="6">6</button>
+              <button type="button" class="split-np-key" data-sp-np-k="1">1</button>
+              <button type="button" class="split-np-key" data-sp-np-k="2">2</button>
+              <button type="button" class="split-np-key" data-sp-np-k="3">3</button>
+              <button type="button" class="split-np-key fn" data-sp-np-k="back" aria-label="1文字消す">${BACKSPACE_SVG}</button>
+              <button type="button" class="split-np-key" data-sp-np-k="0">0</button>
+              <button type="button" class="split-np-key ok" data-sp-np-k="ok">決定</button>
+            </div>
+          </div>
+        </div>
+        <div class="split-np-backdrop" data-sp-enp role="dialog" aria-modal="true" aria-label="カビゴンのエナジー入力">
+          <div class="split-np-panel">
+            <div class="split-np-top">
+              <div class="split-enp-disp"><small>エナジー</small><strong data-sp-enp-val>${esc(fmtNum(energy))}</strong></div>
+              <button type="button" class="wc-close" data-sp-enp-close aria-label="閉じる">✕</button>
+            </div>
+            <div class="split-np-err" data-sp-enp-err aria-live="polite"></div>
+            <div class="split-enp-keys">
+              <button type="button" class="split-np-key" data-sp-enp-k="7">7</button>
+              <button type="button" class="split-np-key" data-sp-enp-k="8">8</button>
+              <button type="button" class="split-np-key" data-sp-enp-k="9">9</button>
+              <button type="button" class="split-np-key fn" data-sp-enp-k="back" aria-label="1文字消す">${BACKSPACE_SVG}</button>
+              <button type="button" class="split-np-key" data-sp-enp-k="4">4</button>
+              <button type="button" class="split-np-key" data-sp-enp-k="5">5</button>
+              <button type="button" class="split-np-key" data-sp-enp-k="6">6</button>
+              <button type="button" class="split-np-key fn" data-sp-enp-k="clear">C</button>
+              <button type="button" class="split-np-key" data-sp-enp-k="1">1</button>
+              <button type="button" class="split-np-key" data-sp-enp-k="2">2</button>
+              <button type="button" class="split-np-key" data-sp-enp-k="3">3</button>
+              <button type="button" class="split-np-key unit" data-sp-enp-k="man">万</button>
+              <button type="button" class="split-np-key" data-sp-enp-k="0">0</button>
+              <button type="button" class="split-np-key unit" data-sp-enp-k="000">000</button>
+              <button type="button" class="split-np-key ok span2" data-sp-enp-k="ok">決定</button>
+            </div>
+          </div>
         </div>
       </div>`, (dlg, closeDlg) => {
       dlg.classList.add('split-sheet');
       const wrap = $('[data-sp-wrap]', dlg);
       const callerGrid = $('[data-sp-caller]', dlg);
       const titleEl = $('[data-sp-title]', dlg);
-      const energyInput = $('#spEnergyInput', dlg);
+      const splitPane = $('[data-sp-split-pane]', dlg);
+      const singlePane = $('[data-sp-single-pane]', dlg);
+      const energyBtn = $('[data-sp-energy-btn]', dlg);
       const energySlider = $('#spEnergySlider', dlg);
+      const s1Btn = $('[data-sp-s1-btn]', dlg);
+      const s2Btn = $('[data-sp-s2-btn]', dlg);
       const s1El = $('[data-sp-s1]', dlg);
       const s2El = $('[data-sp-s2]', dlg);
       const splitBar = $('[data-sp-bar]', dlg);
@@ -1809,15 +1903,23 @@ function openScheduleModal(initialWs, onChanged) {
       const splitThumb = $('[data-sp-thumb]', dlg);
       const bed1El = $('[data-sp-bed1]', dlg);
       const bed2El = $('[data-sp-bed2]', dlg);
-      const clearBtn = $('[data-sp-clear]', dlg);
+      const bedFullEl = $('[data-sp-bedfull]', dlg);
       const ocrFile = $('[data-sp-ocr-file]', dlg);
       const ocrBox = $('[data-sp-ocr-box]', dlg);
       const camBtn = $('[data-sp-ocr]', dlg);
+      const npBackdrop = $('[data-sp-np]', dlg);
+      const npSlot1 = $('[data-sp-np-side="1"]', dlg);
+      const npSlot2 = $('[data-sp-np-side="2"]', dlg);
+      const npV1 = $('[data-sp-np-v1]', dlg);
+      const npV2 = $('[data-sp-np-v2]', dlg);
+      const npErr = $('[data-sp-np-err]', dlg);
+      const enpBackdrop = $('[data-sp-enp]', dlg);
+      const enpVal = $('[data-sp-enp-val]', dlg);
+      const enpErr = $('[data-sp-enp-err]', dlg);
 
-      // エナジーを入れる(入力欄に書いたのと同じ扱い)
+      // エナジーを入れる(テンキー・OCR共通)
       const applyEnergy = n => {
         energy = clampNum(n, ENERGY_MIN, ENERGY_MAX);
-        energyInput.value = fmtNum(energy);
         energyDirty = true;
         renderSheet();
       };
@@ -1874,9 +1976,14 @@ function openScheduleModal(initialWs, onChanged) {
         const dur2 = Math.round(score2 * FULL_SLEEP_MIN / 100);
         const dp1 = Math.round(energy * score1 * mult);
         const dp2 = Math.round(energy * score2 * mult);
+        const dpFull = Math.round(energy * 100 * mult);
 
-        titleEl.textContent = `${fmtDate(curDay)}の分割`;
-        clearBtn.disabled = !hasRatio;
+        titleEl.textContent = fmtDate(curDay);
+        $$('[data-sp-mode]', dlg).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.spMode === mode)));
+        splitPane.hidden = mode !== 'split';
+        singlePane.hidden = mode !== 'single';
+
+        energyBtn.textContent = fmtNum(energy);
         energySlider.value = String(clampNum(energy, ENERGY_MIN, ENERGY_MAX));
         const pct = clampNum(((energy - ENERGY_MIN) / (ENERGY_MAX - ENERGY_MIN)) * 100, 0, 100);
         energySlider.style.setProperty('--range-bg', `linear-gradient(90deg, var(--accent) 0%, var(--accent) ${pct}%, var(--surface-2) ${pct}%, var(--surface-2) 100%)`);
@@ -1888,26 +1995,87 @@ function openScheduleModal(initialWs, onChanged) {
         splitThumb.style.left = `${score1}%`;
         splitBar.setAttribute('aria-valuenow', String(score1));
 
-        $('[data-sp-c1m]', dlg).textContent = `×${mult}`;
-        $('[data-sp-c2m]', dlg).textContent = `×${mult}`;
-        $('[data-sp-c1s]', dlg).textContent = `${score1}点・${fmtMinJa(dur1)}`;
-        $('[data-sp-c2s]', dlg).textContent = `${score2}点・${fmtMinJa(dur2)}`;
-        $('[data-sp-c1dp]', dlg).textContent = fmtNum(dp1);
-        $('[data-sp-c2dp]', dlg).textContent = fmtNum(dp2);
-        $('[data-sp-c1f]', dlg).textContent = `${fmtNum(energy)}×${score1}×${mult}`;
-        $('[data-sp-c2f]', dlg).textContent = `${fmtNum(energy)}×${score2}×${mult}`;
         // 出現ポケモンの数:行先(週間スケジュール)のフィールドと、そのカードのねむけパワーから決まる
         const fieldId = (Store.weekPlan(curWs) || {}).field || '';
-        const n1 = encounterCount(fieldId, energy * score1 * mult), n2 = encounterCount(fieldId, energy * score2 * mult); // 丸めずに数える
+        const n1 = encounterCount(fieldId, energy * score1 * mult);
+        const n2 = encounterCount(fieldId, energy * score2 * mult);
+        const nFull = encounterCount(fieldId, energy * 100 * mult);
+
+        $('[data-sp-c1m]', dlg).textContent = `×${mult}`;
+        $('[data-sp-c2m]', dlg).textContent = `×${mult}`;
+        $('[data-sp-c1ring]', dlg).style.setProperty('--p', String(score1));
+        $('[data-sp-c2ring]', dlg).style.setProperty('--p', String(score2));
+        $('[data-sp-c1sc]', dlg).textContent = String(score1);
+        $('[data-sp-c2sc]', dlg).textContent = String(score2);
+        $('[data-sp-c1dur]', dlg).textContent = fmtMinJa(dur1);
+        $('[data-sp-c2dur]', dlg).textContent = fmtMinJa(dur2);
+        $('[data-sp-c1dp]', dlg).textContent = fmtNum(dp1);
+        $('[data-sp-c2dp]', dlg).textContent = fmtNum(dp2);
         $('[data-sp-c1n]', dlg).textContent = n1 == null ? '—匹' : `${n1}匹`;
         $('[data-sp-c2n]', dlg).textContent = n2 == null ? '—匹' : `${n2}匹`;
-        $('[data-sp-enc-note]', dlg).textContent = n1 == null
-          ? (fieldId ? '出現ポケモンの数は、この行先では出せません。' : '出現ポケモンの数は、週間スケジュールの「行先」を決めると出ます。')
-          : `出現ポケモンの数は ${fieldOf(fieldId).name} のねむけパワーの区切りで数えています。`;
-        $('[data-sp-wake1]', dlg).textContent = calcWake(bed1, dur1);
-        $('[data-sp-wake2]', dlg).textContent = calcWake(bed2, dur2);
+        $('[data-sp-wake1]', dlg).textContent = calcWake(bed1, dur1 + SLEEP_BUFFER_MIN);
+        $('[data-sp-wake2]', dlg).textContent = calcWake(bed2, dur2 + SLEEP_BUFFER_MIN);
+
+        $('[data-sp-cfm]', dlg).textContent = `×${mult}`;
+        $('[data-sp-cfdur]', dlg).textContent = fmtMinJa(FULL_SLEEP_MIN);
+        $('[data-sp-cfdp]', dlg).textContent = fmtNum(dpFull);
+        $('[data-sp-cfn]', dlg).textContent = nFull == null ? '—匹' : `${nFull}匹`;
+        // 一括のまま保存・日の移動をすると分割が外れるので、先に知らせる
+        $('[data-sp-single-note]', dlg).textContent = (hasRatio ? '保存するか日を移ると、この日の分割は外れます。' : '') + '一括の就寝時刻は計算用で、保存されません。';
+        const encNote = $('[data-sp-enc-note]', dlg); // 匹数が出ないときだけ理由を書く
+        encNote.hidden = nFull != null;
+        encNote.textContent = fieldId ? '出現ポケモンの数は、この行先では出せません。' : '出現ポケモンの数は、週間スケジュールの「行先」を決めると出ます。';
+        $('[data-sp-wakefull]', dlg).textContent = calcWake(bedFull, FULL_SLEEP_MIN + SLEEP_BUFFER_MIN);
 
         renderCaller();
+      };
+
+      // スコア用テンキー
+      let npSide = 1, npBuf = '', npFresh = true;
+      const renderNp = () => {
+        const open = npBackdrop.classList.contains('open');
+        npSlot1.classList.toggle('is-active', npSide === 1);
+        npSlot2.classList.toggle('is-active', npSide === 2);
+        s1Btn.classList.toggle('is-editing', open && npSide === 1);
+        s2Btn.classList.toggle('is-editing', open && npSide === 2);
+        if (!npBuf) { npV1.textContent = '—'; npV2.textContent = '—'; return; }
+        const n = Number(npBuf);
+        const other = (n >= 1 && n <= 99) ? String(100 - n) : '—';
+        if (npSide === 1) { npV1.textContent = npBuf; npV2.textContent = other; }
+        else { npV2.textContent = npBuf; npV1.textContent = other; }
+      };
+      const openNp = side => {
+        npSide = side;
+        npBuf = String(side === 1 ? score1 : 100 - score1);
+        npFresh = true;
+        npErr.textContent = '';
+        npBackdrop.classList.add('open');
+        npBackdrop.firstElementChild.scrollIntoView({ block: 'nearest' }); // シートが画面より長いときも決定まで見せる
+        renderNp();
+      };
+      const closeNp = () => {
+        npBackdrop.classList.remove('open');
+        s1Btn.classList.remove('is-editing');
+        s2Btn.classList.remove('is-editing');
+      };
+
+      // エナジー用テンキー
+      let enpBuf = '', enpFresh = true;
+      const renderEnp = () => {
+        energyBtn.classList.toggle('is-editing', enpBackdrop.classList.contains('open'));
+        enpVal.textContent = enpBuf ? fmtNum(Number(enpBuf)) : '0';
+      };
+      const openEnp = () => {
+        enpBuf = String(energy);
+        enpFresh = true;
+        enpErr.textContent = '';
+        enpBackdrop.classList.add('open');
+        enpBackdrop.firstElementChild.scrollIntoView({ block: 'nearest' });
+        renderEnp();
+      };
+      const closeEnp = () => {
+        enpBackdrop.classList.remove('open');
+        energyBtn.classList.remove('is-editing');
       };
 
       const switchDay = (nextDay, dir = 0) => {
@@ -1917,9 +2085,9 @@ function openScheduleModal(initialWs, onChanged) {
         }
         loadDay(nextDay);
         if (curWs !== curWeek) { curWeek = curWs; render(); }
-        energyInput.value = fmtNum(energy);
         bed1El.value = bed1;
         bed2El.value = bed2;
+        bedFullEl.value = bedFull;
         renderSheet();
         if (dir !== 0) {
           wrap.classList.remove('slide-next', 'slide-prev');
@@ -1933,6 +2101,7 @@ function openScheduleModal(initialWs, onChanged) {
       let suppressClick = false;
       wrap.addEventListener('pointerdown', e => {
         if (e.button !== 0 && e.pointerType === 'mouse') return;
+        if (npBackdrop.classList.contains('open') || enpBackdrop.classList.contains('open')) { swipeStart = null; return; }
         if (e.target.closest('[data-sp-bar], #spEnergySlider, input, textarea, select')) {
           swipeStart = null;
           return;
@@ -1967,24 +2136,9 @@ function openScheduleModal(initialWs, onChanged) {
         }
       }, true);
 
-      // エナジー入力・スライダー連動
-      energyInput.addEventListener('input', () => {
-        const n = parseEnergy(energyInput.value);
-        if (n == null) return;
-        energy = clampNum(n, 0, 99999999);
-        energyDirty = true;
-        renderSheet();
-      });
-      energyInput.addEventListener('blur', () => {
-        const n = parseEnergy(energyInput.value);
-        energy = n == null ? ENERGY_MIN : clampNum(n, ENERGY_MIN, ENERGY_MAX);
-        energyInput.value = fmtNum(energy);
-        energyDirty = true;
-        renderSheet();
-      });
+      // エナジー・スライダー連動
       energySlider.addEventListener('input', () => {
         energy = Number(energySlider.value);
-        energyInput.value = fmtNum(energy);
         energyDirty = true;
         renderSheet();
       });
@@ -2028,8 +2182,82 @@ function openScheduleModal(initialWs, onChanged) {
 
       bed1El.addEventListener('input', () => { bed1 = bed1El.value; bed1Set = true; dayDirty = true; renderSheet(); });
       bed2El.addEventListener('input', () => { bed2 = bed2El.value; bed2Set = true; dayDirty = true; renderSheet(); });
+      bedFullEl.addEventListener('input', () => { bedFull = bedFullEl.value; renderSheet(); });
 
       dlg.addEventListener('click', e => {
+        if (e.target === npBackdrop || e.target.closest('[data-sp-np-close]')) { closeNp(); return; }
+        if (e.target === enpBackdrop || e.target.closest('[data-sp-enp-close]')) { closeEnp(); return; }
+        const npSideBtn = e.target.closest('[data-sp-np-side]');
+        if (npSideBtn) {
+          const ns = Number(npSideBtn.dataset.spNpSide);
+          if (ns !== npSide) {
+            const curN = Number(npBuf);
+            const synced = (curN >= 1 && curN <= 99) ? 100 - curN : (ns === 1 ? score1 : 100 - score1);
+            npSide = ns; npBuf = String(synced); npFresh = true; npErr.textContent = '';
+            renderNp();
+          }
+          return;
+        }
+        const npKey = e.target.closest('[data-sp-np-k]');
+        if (npKey) {
+          const k = npKey.dataset.spNpK;
+          npErr.textContent = '';
+          if (k === 'ok') {
+            const n = Number(npBuf);
+            if (!npBuf || !Number.isInteger(n) || n < 1 || n > 99) { npErr.textContent = '1〜99 の数字を入れてください'; return; }
+            score1 = npSide === 1 ? n : 100 - n;
+            dayDirty = true;
+            renderSheet();
+            closeNp();
+            return;
+          }
+          if (k === 'back') { npBuf = npFresh ? '' : npBuf.slice(0, -1); npFresh = false; renderNp(); return; }
+          if (npFresh) { npBuf = k === '0' ? '' : k; npFresh = false; }
+          else if (npBuf.length < 2) {
+            if (npBuf === '' && k === '0') { npErr.textContent = '1〜99 の数字を入れてください'; return; }
+            npBuf += k;
+          } else { npErr.textContent = '1〜99 の数字を入れてください'; return; }
+          renderNp();
+          return;
+        }
+        const enpKey = e.target.closest('[data-sp-enp-k]');
+        if (enpKey) {
+          const k = enpKey.dataset.spEnpK;
+          enpErr.textContent = '';
+          if (k === 'ok') {
+            const n = Number(enpBuf);
+            if (!enpBuf || !Number.isFinite(n) || n < ENERGY_MIN || n > ENERGY_MAX) { enpErr.textContent = '10万〜1,200万 の範囲で入れてください'; return; }
+            applyEnergy(Math.round(n));
+            closeEnp();
+            return;
+          }
+          if (k === 'clear') { enpBuf = ''; enpFresh = false; renderEnp(); return; }
+          if (k === 'back') { enpBuf = enpFresh ? '' : enpBuf.slice(0, -1); enpFresh = false; renderEnp(); return; }
+          if (k === 'man') {
+            const cur = Number(enpBuf);
+            if (!enpBuf || cur <= 0) return;
+            const next = cur * 10000;
+            if (next > ENERGY_MAX) { enpErr.textContent = '最大 1,200万 までです'; return; }
+            enpBuf = String(next); enpFresh = false; renderEnp(); return;
+          }
+          if (k === '000') {
+            if (enpFresh || !enpBuf) return;
+            const next = Number(enpBuf + '000');
+            if (next > ENERGY_MAX) { enpErr.textContent = '最大 1,200万 までです'; return; }
+            enpBuf = String(next); enpFresh = false; renderEnp(); return;
+          }
+          if (enpFresh) { enpBuf = k === '0' ? '' : k; enpFresh = false; }
+          else {
+            const nextStr = (enpBuf === '' && k === '0') ? '' : enpBuf + k;
+            if (nextStr && Number(nextStr) > ENERGY_MAX) { enpErr.textContent = '最大 1,200万 までです'; return; }
+            enpBuf = nextStr;
+          }
+          renderEnp();
+          return;
+        }
+        if (e.target.closest('[data-sp-energy-btn]')) { openEnp(); return; }
+        if (e.target.closest('[data-sp-s1-btn]')) { openNp(1); return; }
+        if (e.target.closest('[data-sp-s2-btn]')) { openNp(2); return; }
         if (e.target.closest('[data-close]')) { closeDlg(); return; }
         if (e.target.closest('[data-sp-ocr]')) { ocrFile.value = ''; ocrFile.click(); return; }
         const ocrOk = e.target.closest('[data-sp-ocr-ok]');
@@ -2039,6 +2267,26 @@ function openScheduleModal(initialWs, onChanged) {
           return;
         }
         if (e.target.closest('[data-sp-ocr-no]')) { ocrBox.hidden = true; return; }
+        const modeBtn = e.target.closest('[data-sp-mode]');
+        if (modeBtn) {
+          const nm = modeBtn.dataset.spMode;
+          if (nm !== mode) {
+            mode = nm;
+            dayDirty = true;
+            renderSheet();
+          }
+          return;
+        }
+        const nowBtn = e.target.closest('[data-sp-now]');
+        if (nowBtn) {
+          const hm = nowHm();
+          const t = nowBtn.dataset.spNow;
+          if (t === 'bed1') { bed1 = hm; bed1El.value = hm; bed1Set = true; dayDirty = true; }
+          else if (t === 'bed2') { bed2 = hm; bed2El.value = hm; bed2Set = true; dayDirty = true; }
+          else if (t === 'bedFull') { bedFull = hm; bedFullEl.value = hm; }
+          renderSheet();
+          return;
+        }
         const dayBtn = e.target.closest('[data-sp-day]');
         if (dayBtn) {
           const nd = dayBtn.dataset.spDay;
@@ -2052,29 +2300,12 @@ function openScheduleModal(initialWs, onChanged) {
           renderSheet();
           return;
         }
-        if (e.target.closest('[data-sp-clear]')) {
-          if (!hasRatio) return;
-          try {
-            const prevPlan = Store.weekPlan(curWs) || {};
-            const drop = m => { const n = { ...(m || {}) }; delete n[curDay]; return n; };
-            Store.updateWeekPlan(curWs, {
-              splitPct: drop(prevPlan.splitPct), drowsyMult: drop(prevPlan.drowsyMult),
-              splitBed1: drop(prevPlan.splitBed1), splitBed2: drop(prevPlan.splitBed2)
-            });
-            markChanged();
-            toast(`${fmtDate(curDay)}の割合を解除しました`);
-            loadDay(curDay);
-            render();
-            bed1El.value = bed1;
-            bed2El.value = bed2;
-            renderSheet();
-          } catch (err) { toast('保存できませんでした'); }
-          return;
-        }
         if (e.target.closest('[data-sp-save]')) {
-          const wasDirty = dayDirty;
+          const wasDirty = dayDirty && (mode === 'split' || hasRatio); // 分割していない日の倍率だけの変更は「保存しました」
           if (commitDay(true)) {
-            toast(wasDirty ? `${fmtDate(curDay)}の割合を ${score1}%（${score1}:${100 - score1}）にしました` : '保存しました');
+            toast(wasDirty
+              ? (mode === 'single' ? `${fmtDate(curDay)}を一括（100点）にしました` : `${fmtDate(curDay)}の割合を ${score1}%（${score1}:${100 - score1}）にしました`)
+              : '保存しました');
             closeDlg();
           }
         }
