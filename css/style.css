@@ -1033,8 +1033,8 @@ input[type="range"].split-slider::-moz-range-thumb {
 .wk-bars .ev-bar { border: 1px solid var(--ev-bd); background: var(--ev-bg); color: var(--ev-ink); }
 .wk-bars .ev-bar.free { border-color: var(--yami-bd); background: var(--yami-bg); color: var(--yami-ink); }
 .wk-bars .moon-bar, .wk-bars .ev-bar.moon-ev { text-align: center; padding: 0 2px; }
-.wk-bars .moon-bar.full { border: 1px solid var(--gsd-bd); background: var(--gsd-bg); color: var(--gsd-ink); }
-.wk-bars .ev-bar.moon-ev.full { border: 1px solid var(--gsd-bd); background: var(--gsd-bg); color: var(--gsd-ink); } /* お知らせ由来のGSDも、お知らせなしのGSDと同じ見た目 */
+.wk-bars .moon-bar.full { border: 1px solid var(--gsd-bd); background: var(--ev-bg); color: var(--ev-ink); } /* GSD帯:紫の塗り+黄色の枠(お知らせ由来と同じ) */
+.wk-bars .ev-bar.moon-ev.full { border: 1px solid var(--gsd-bd); background: var(--ev-bg); color: var(--ev-ink); }
 .wk-bars .ev-bar.moon-ev.new { border: 1px solid var(--nmd-bd); background: var(--nmd-bg); color: var(--nmd-ink); } /* お知らせ由来のNMDも、お知らせなしのNMDと同じ見た目 */
 .wk-bars .moon-bar.new { border: 1px solid var(--nmd-bd); background: var(--nmd-bg); color: var(--nmd-ink); }
 .wk-bars .bar.short { text-align: center; padding: 0 1px; text-overflow: clip; } /* 1列幅の「NMD」「GSD」 */
