@@ -172,6 +172,13 @@ const Store = (() => {
     const srcSplit = p.splitPct && typeof p.splitPct === 'object' ? p.splitPct : {}, splitPct = {};
     const srcB1 = p.splitBed1 && typeof p.splitBed1 === 'object' ? p.splitBed1 : {}, splitBed1 = {};
     const srcB2 = p.splitBed2 && typeof p.splitBed2 === 'object' ? p.splitBed2 : {}, splitBed2 = {};
+    const srcE1 = p.energy1 && typeof p.energy1 === 'object' ? p.energy1 : {}, energy1 = {};
+    const srcE2 = p.energy2 && typeof p.energy2 === 'object' ? p.energy2 : {}, energy2 = {};
+    const cleanEnergy = raw => {
+      if (raw === '' || raw === null || raw === undefined) return null;
+      const n = Number(raw);
+      return Number.isInteger(n) && n >= ENERGY_MIN && n <= ENERGY_MAX ? n : null;
+    };
     const cleanIncArr = iv => {
       if (!Array.isArray(iv)) return null;
       const arr = [];
@@ -204,12 +211,16 @@ const Store = (() => {
       if (b1) splitBed1[day] = b1;
       const b2 = normHm(srcB2[day]);
       if (b2) splitBed2[day] = b2;
+      const e1 = cleanEnergy(srcE1[day]);
+      if (e1 != null) energy1[day] = e1;
+      const e2 = cleanEnergy(srcE2[day]);
+      if (e2 != null) energy2[day] = e2;
     }
     const field = isSafeId(p.field) ? String(p.field) : '';
     const hasAny = field || Object.keys(notes).length || Object.keys(shards).length || Object.keys(sleepExp).length || Object.keys(drowsyMult).length
       || Object.keys(incenses).length || Object.keys(dayTargets2).length || Object.keys(incenses2).length || Object.keys(splitPct).length
-      || Object.keys(splitBed1).length || Object.keys(splitBed2).length;
-    return hasAny ? { weekStart: p.weekStart, field, notes, shards, sleepExp, drowsyMult, incenses, dayTargets2, incenses2, splitPct, splitBed1, splitBed2 } : null;
+      || Object.keys(splitBed1).length || Object.keys(splitBed2).length || Object.keys(energy1).length || Object.keys(energy2).length;
+    return hasAny ? { weekStart: p.weekStart, field, notes, shards, sleepExp, drowsyMult, incenses, dayTargets2, incenses2, splitPct, splitBed1, splitBed2, energy1, energy2 } : null;
   }
 
   // 手で追加・修正・非表示にしたイベント1件をそろえる。入っていた項目だけを残す
@@ -385,10 +396,10 @@ const Store = (() => {
     save();
   }
   function updateWeekPlan(weekStart, patch) {
-    const cur = weekPlan(weekStart) || { weekStart, field: '', notes: {}, shards: {}, sleepExp: {}, drowsyMult: {}, incenses: {}, dayTargets2: {}, incenses2: {}, splitPct: {}, splitBed1: {}, splitBed2: {} };
+    const cur = weekPlan(weekStart) || { weekStart, field: '', notes: {}, shards: {}, sleepExp: {}, drowsyMult: {}, incenses: {}, dayTargets2: {}, incenses2: {}, splitPct: {}, splitBed1: {}, splitBed2: {}, energy1: {}, energy2: {} };
     setWeekPlan(weekStart, { ...cur, ...patch });
   }
-  // その日に見せる計画(一覧にあるフィールド・手動倍率・お香・2回目の狙い/お香/割合・その夜のメモ)。どれもなければ null
+  // その日に見せる計画(一覧にあるフィールド・手動倍率・お香・2回目の狙い/お香/割合・エナジー・その夜のメモ)。どれもなければ null
   function dayPlan(date) {
     const p = weekPlan(mondayOf(date));
     if (!p) return null;
@@ -402,15 +413,10 @@ const Store = (() => {
     const splitPct = p.splitPct && p.splitPct[date] != null ? p.splitPct[date] : null;
     const splitBed1 = (p.splitBed1 && p.splitBed1[date]) || '';
     const splitBed2 = (p.splitBed2 && p.splitBed2[date]) || '';
-    return field || note || shard != null || sleepExp != null || drowsyMult != null || incenses.length || target2 || incenses2.length || splitPct != null || splitBed1 || splitBed2
-      ? { field, note, shard, sleepExp, drowsyMult, incenses, target2, incenses2, splitPct, splitBed1, splitBed2 } : null;
-  }
-
-  function setSnorlaxEnergy(v) {
-    const d = get();
-    const n = v === '' || v === null || v === undefined ? null : Math.round(Number(v));
-    d.snorlaxEnergy = (n !== null && Number.isFinite(n) && n >= 0 && n <= 99999999) ? n : null;
-    save();
+    const energy1 = p.energy1 && p.energy1[date] != null ? p.energy1[date] : null;
+    const energy2 = p.energy2 && p.energy2[date] != null ? p.energy2[date] : null;
+    return field || note || shard != null || sleepExp != null || drowsyMult != null || incenses.length || target2 || incenses2.length || splitPct != null || splitBed1 || splitBed2 || energy1 != null || energy2 != null
+      ? { field, note, shard, sleepExp, drowsyMult, incenses, target2, incenses2, splitPct, splitBed1, splitBed2, energy1, energy2 } : null;
   }
 
   function setSetting(k, v) { get().settings[k] = v; save(); }
@@ -503,5 +509,5 @@ const Store = (() => {
   function clearAll() { const s = get().settings; db = empty(); db.settings = s; saveBlocked = false; save(); brokenKeys().forEach(k => { try { localStorage.removeItem(k); } catch (e) { /* 何もしない */ } }); }
 
   return { load, get, records, upsertRecord, setExcluded, deleteRecord, findDuplicate, findSameDateUnsure, newId, setWeekTarget, setDayTarget, targetOf, weekPlan, setWeekPlan, updateWeekPlan, dayPlan,
-    setSnorlaxEnergy, setSetting, upsertEvent, removeEvent, exportJson, exportCsv, markExported, importText, clearAll, recovery, brokenText, removeBroken };
+    setSetting, upsertEvent, removeEvent, exportJson, exportCsv, markExported, importText, clearAll, recovery, brokenText, removeBroken };
 })();
