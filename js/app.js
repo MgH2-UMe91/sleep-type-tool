@@ -1640,7 +1640,7 @@ function openRatioPicker(day, ws, opts = {}) {
         <div class="split-caller-grid" data-sp-caller></div>
       </div>
       <div class="split-mult-row">
-        <span class="split-mult-lbl">倍率</span>
+        <span class="split-mult-lbl">ねむけパワー<br>倍率</span>
         <div class="split-dp-grid" data-sp-mult-grid role="group" aria-label="ねむけパワー倍率"></div>
       </div>
       <div class="split-pane" data-sp-split-pane>

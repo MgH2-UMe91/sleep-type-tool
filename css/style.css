@@ -854,7 +854,7 @@ dialog.sheet.split-sheet {
   display: grid; grid-template-columns: auto minmax(0, 1fr);
   align-items: center; gap: 8px;
 }
-.split-mult-lbl { font-size: .74rem; font-weight: 800; color: var(--muted); line-height: 1.15; white-space: nowrap; }
+.split-mult-lbl { font-size: .72rem; font-weight: 800; color: var(--muted); line-height: 1.15; white-space: nowrap; text-align: center; }
 .split-dp-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
 .split-dp-grid .wc-pick-btn { min-height: 36px; font-size: .8rem; padding: 2px 1px; border-radius: 9px; }
 .split-dp-grid .wc-pick-btn[aria-pressed="true"] { outline: 2.5px solid var(--accent); outline-offset: 1px; }
@@ -1095,13 +1095,14 @@ dialog.sheet.split-sheet {
 .split-now-btn:active { background: var(--accent); color: var(--accent-ink); }
 .split-ses-time-row input[type="time"] {
   -webkit-appearance: none; appearance: none;
-  display: block; width: 100%; max-width: 100%; min-width: 0;
+  display: flex; align-items: center; justify-content: center; width: 100%; max-width: 100%; min-width: 0;
   min-height: 44px; height: 44px; padding: 2px;
   border: 1px solid var(--line); border-radius: 8px;
   background: var(--surface); color: var(--ink);
   font-family: var(--f-num); font-variant-numeric: tabular-nums;
   font-size: .86rem; font-weight: 700; text-align: center;
 }
+.split-ses-time-row input[type="time"]::-webkit-date-and-time-value { text-align: center; margin: 0; min-height: 1.2em; } /* iPhone で値が枠の上に寄らないよう、縦も中央に */
 .split-ses-wake {
   display: flex; align-items: center; justify-content: space-between;
   min-height: 30px; padding: 2px 7px; border-radius: 8px;
